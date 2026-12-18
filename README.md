@@ -21,7 +21,7 @@ Tüm ayrıntı: [`docs/YAPAY_ZEKA_BEYANI.md`](docs/YAPAY_ZEKA_BEYANI.md).
 
 ## Testler
 - Hesap/normalleştirme birim testleri: `php tests/run.php`
-- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **829 test**: birim 93, hesap 69, stok 57, satış 86, rapor 44, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 220, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 402 kontrol: güvenlik 97, API 31, satış zinciri 100, yönetim ekranları 174
+- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **832 test**: birim 93, hesap 69, stok 57, satış 86, rapor 44, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 223, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 404 kontrol: güvenlik 97, API 31, satış zinciri 100, yönetim ekranları 176
 - İsteğe bağlı e-Fatura şema testi: GİB UBL-TR 1.2.1 paketindeki `UBL-Invoice-2.1.xsd` yolunu `EFATURA_XSD` ortam değişkenine verin (`tests/efatura_test.php`).
 - Stok testleri (yalnızca `_test` veritabanında çalışır): `mysql -e "CREATE DATABASE demirtas_test CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci"; mysql demirtas_test < schema.sql; DB_NAME=demirtas_test php tests/stok_test.php`
 - Satış zinciri HTTP testi (4 rol, `_test` veritabanına bağlı sunucuda): `DB_NAME=demirtas_test php -S 127.0.0.1:8082 -t public public/index.php` + `php tests/satis_http.php`
@@ -71,8 +71,8 @@ Müşteriye bırakılan sorular: atanmamış müşterilerin hangi personele devr
 - **Soru–cevap asistanı:** yalnızca okuma yetkili veritabanı kullanıcısıyla çalışır, yazma istekleri reddedilir.
 - **Hesaplama güvencesi:** 20.000 rastgele belge bağımsız bir hesapla karşılaştırıldı, tek kuruş fark çıkmadı; veritabanı tutarlılık kontrolleri ve taşma koruması vardır.
 - **Arayüz:** koyu/açık tema, yarım ekranda da çalışan düzen, mobil uygulama ve tanıtım sayfası.
-- **Patron için hızlı işler:** kategoriye **toplu zam/indirim** (önce önizleme, onayla uygulanır, fiyat geçmişi ve işlem kaydı tutulur), vadesi geçen müşteriye **hazır borç hatırlatma mesajı** (kopyala / WhatsApp bağlantısı; sistem kendisi göndermez), **kritik stoktan sipariş önerisi**, oran bazında **KDV özeti** (satış KDV’si, indirilecek KDV, fark; CSV), ve rolüne göre süzülen uygulama içi **kullanım kılavuzu** (Yardım).
-- **Test kapsamı:** 829 birim/iş kuralı testi + 402 HTTP kontrolü.
+- **Patron için hızlı işler:** kategoriye **toplu zam/indirim** (önce önizleme; istemediklerini işaretini kaldırıp arayarak çıkarabilirsin, onayla uygulanır, fiyat geçmişi ve işlem kaydı tutulur), vadesi geçen müşteriye **hazır borç hatırlatma mesajı** (kopyala / WhatsApp bağlantısı; sistem kendisi göndermez), **kritik stoktan sipariş önerisi**, oran bazında **KDV özeti** (satış KDV’si, indirilecek KDV, fark; CSV), ve rolüne göre süzülen uygulama içi **kullanım kılavuzu** (Yardım).
+- **Test kapsamı:** 832 birim/iş kuralı testi + 404 HTTP kontrolü.
 
 ## Kapsam ve teknik notlar
 Aşağıdakiler sistemin çalışma sınırlarıdır ve neden böyle olduğuyla birlikte açıkça yazılmıştır; hiçbiri sistemin ana akışlarını (cari, stok, satış, fatura, tahsilat, satın alma, kasa) engellemez.

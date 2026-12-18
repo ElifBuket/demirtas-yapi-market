@@ -149,6 +149,7 @@ ok('stok CSV indirilir (BOM + başlık + ürün)', $csv['kod'] === 200 && str_st
 $ccsv = $S->istek('GET', '/cariler/csv');
 ok('satışçı cari CSV alabilir ama başkasının carisi çıkmaz', $ccsv['kod'] === 200 && !str_contains($ccsv['govde'], 'Web Tedarik'));
 ok('depo cari CSV alamaz', $D->istek('GET', '/cariler/csv')['kod'] === 403);
+ok('CSV: eksi tutar (−5.140,00) kesme almaz', \App\Core\Csv::hucre('-5.140,00') === '-5.140,00' && \App\Core\Csv::hucre('-5') === '-5');
 ok('CSV formül enjeksiyonu engellenir', \App\Core\Csv::hucre('=HYPERLINK("x")') === "'=HYPERLINK(\"x\")" && \App\Core\Csv::hucre('-12,5') === '-12,5');
 
 // Profil, tema, ürün listesi, panel
@@ -305,15 +306,17 @@ $tfU = Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kd
 $tfA = anahtarAl($P, '/urunler/toplu-fiyat');
 $tfB = ['kategori' => 'WebTopluKat', 'hedef' => 'satis', 'yuzde' => '10', 'anahtar' => $tfA];
 $r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'onizle'] + $tfB);
-ok('önizleme gösterilir, fiyat değişmez', $r['kod'] === 200 && str_contains($r['govde'] ?? '', 'Önizleme') && (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '100.0000', 'kod=' . $r['kod']);
+ok('önizleme gösterilir (onay kutulu), fiyat değişmez', $r['kod'] === 200 && str_contains($r['govde'] ?? '', 'Önizleme') && str_contains($r['govde'] ?? '', 'name="dahil[]"') && (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '100.0000', 'kod=' . $r['kod']);
 $r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'onizle', 'yuzde' => 'abc'] + $tfB);
 ok('geçersiz yüzde 422', $r['kod'] === 422);
-$r = $M->istek('POST', '/urunler/toplu-fiyat', ['_csrf' => $M->csrf('/'), 'adim' => 'uygula'] + $tfB);
+$r = $M->istek('POST', '/urunler/toplu-fiyat', ['_csrf' => $M->csrf('/'), 'adim' => 'uygula', 'dahil' => [(string)$tfU]] + $tfB);
 ok('muhasebe uygulayamaz (403)', $r['kod'] === 403 && (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '100.0000');
-$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'uygula'] + $tfB);
+$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'uygula', 'dahil' => []] + $tfB);
+ok('hiç ürün seçilmezse uygulanmaz (422)', $r['kod'] === 422 && (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '100.0000', 'kod=' . $r['kod']);
+$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'uygula', 'dahil' => [(string)$tfU]] + $tfB);
 ok('patron uygular (303 → /urunler)', $r['kod'] === 303 && str_contains((string)$r['konum'], '/urunler'), 'kod=' . $r['kod']);
 ok('fiyat 110 oldu', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '110.0000');
-$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'uygula'] + $tfB);
+$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'uygula', 'dahil' => [(string)$tfU]] + $tfB);
 ok('aynı anahtar tekrar uygulanmaz', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '110.0000');
 Db::run('DELETE FROM urun_fiyat_gecmisi WHERE urun_id = ?', [$tfU]); Db::run('DELETE FROM urunler WHERE id = ?', [$tfU]);
 

@@ -69,7 +69,8 @@ final class TopluFiyat
     }
 
     /** @return int güncellenen ürün sayısı */
-    public static function uygula(string $kategori, string $hedef, int $bp, string $anahtar, array $kul): int
+    /** @param list<int>|null $dahil null = hepsi; verilirse yalnız bu ürün id'leri güncellenir */
+    public static function uygula(string $kategori, string $hedef, int $bp, string $anahtar, array $kul, ?array $dahil = null): int
     {
         if (!preg_match('/^[0-9a-f]{32}$/', $anahtar)) throw new IsHatasi('İşlem anahtarı geçersiz. Sayfayı yenileyip tekrar deneyin.');
         $pdo = Db::pdo();
@@ -77,7 +78,8 @@ final class TopluFiyat
         try {
             if (Db::value("SELECT 1 FROM islem_kaydi WHERE tablo = 'urunler' AND kayit_id = ? LIMIT 1", ['toplu:' . substr($anahtar, 0, 16)]) !== null) throw new IsHatasi('Bu toplu güncelleme zaten uygulandı.');
             $satirlar = self::onizle($kategori, $hedef, $bp, true);
-            if (!$satirlar) throw new IsHatasi('Değişecek ürün bulunamadı.');
+            if ($dahil !== null) { $ok = array_flip(array_map('intval', $dahil)); $satirlar = array_values(array_filter($satirlar, fn($x) => isset($ok[$x['id']]))); }
+            if (!$satirlar) throw new IsHatasi($dahil !== null ? 'Güncellenecek ürün seçilmedi.' : 'Değişecek ürün bulunamadı.');
             foreach ($satirlar as $s) {
                 $set = []; $par = [];
                 if ($s['alis_yeni'] !== null && $s['alis_yeni'] !== $s['alis_eski']) { $set[] = 'alis_fiyati = ?'; $par[] = $s['alis_yeni']; }

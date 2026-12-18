@@ -121,7 +121,7 @@ final class UrunController
         try {
             $bp = \App\Services\TopluFiyat::yuzdeParse($d['yuzde']);
             if ($d['adim'] === 'uygula') {
-                $n = \App\Services\TopluFiyat::uygula($d['kategori'], $d['hedef'], $bp, $d['anahtar'], Auth::user());
+                $n = \App\Services\TopluFiyat::uygula($d['kategori'], $d['hedef'], $bp, $d['anahtar'], Auth::user(), array_map('intval', (array)($_POST['dahil'] ?? [])));
                 flash_koy('basari', $n . ' ürünün fiyatı güncellendi (' . ($d['kategori'] ?: 'tüm kategoriler') . ', %' . $d['yuzde'] . '). Eski fiyatlar her ürünün fiyat geçmişinde durur.');
                 Http::redirect('/urunler');
             }

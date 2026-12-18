@@ -713,3 +713,10 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 .tf-tablo td:not(:first-child) { white-space: nowrap; }
 .hatirlatma-kutu { display: flex; flex-direction: column; gap: 6px; margin: 18px 0 14px; max-width: 640px; }
 .hatirlatma-kutu label { font-weight: 600; font-size: .88rem; margin: 0; }
+
+/* Toplu fiyat önizleme: arama + seçim araç çubuğu */
+.tf-arac { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.tf-arac input[type=search] { flex: 1 1 16rem; max-width: 24rem; }
+.tf-liste { max-height: 60vh; overflow: auto; }
+.tf-liste thead th { position: sticky; top: 0; z-index: 2; }
+.tf-liste td:first-child, .tf-liste th:first-child { text-align: center; width: 5.5rem; }

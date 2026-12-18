@@ -382,6 +382,11 @@ esit('fiyat geçmişi yazıldı (eski 100 → yeni 108)', [count($g), $g[0]['sat
 hata('aynı anahtar ikinci kez uygulanmaz', fn() => TopluFiyat::uygula('Boya', 'satis', 800, $an, $patron), 'zaten uygulandı');
 esit('çift uygulama fiyatı değiştirmedi', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$ta]), '108.0000');
 esit('işlem kaydı yazıldı', (int)Db::value("SELECT COUNT(*) FROM islem_kaydi WHERE tablo = 'urunler' AND kayit_id = ?", ['toplu:' . substr($an, 0, 16)]), 1);
+$an2 = anh();
+esit('seçili ürünlerle uygula: yalnız TF-3', TopluFiyat::uygula('', 'satis', 1000, $an2, $patron, [$tc]), 1);
+esit('seçilmeyen TF-1 değişmedi, TF-3 +10%', [(string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$ta]), (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tc])], ['108.0000', '66.0000']);
+hata('boş seçim reddedilir', fn() => TopluFiyat::uygula('', 'satis', 1000, anh(), $patron, []), 'seçilmedi');
+Db::run("UPDATE urunler SET satis_fiyati = '60.0000' WHERE id = ?", [$tc]);
 esit('alış+satış birlikte (tüm kategoriler, -10%)', TopluFiyat::uygula('', 'ikisi', -1000, anh(), $patron), 3);
 esit('TF-3 alış 45, satış 54', [(string)Db::value('SELECT alis_fiyati FROM urunler WHERE id = ?', [$tc]), (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tc])], ['45.0000', '54.0000']);
 esit('alışı boş ürünün alışı boş kaldı', Db::value('SELECT alis_fiyati FROM urunler WHERE id = ?', [$tb]), null);

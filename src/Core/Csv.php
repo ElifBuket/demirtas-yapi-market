@@ -9,7 +9,7 @@ final class Csv
     public static function hucre(mixed $v): string
     {
         $s = (string)$v;
-        if ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t", "\r"], true) && !preg_match('/^-?\d+([.,]\d+)?$/', $s)) $s = "'" . $s;
+        if ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t", "\r"], true) && !preg_match('/^-?(\d{1,3}(\.\d{3})+|\d+)([.,]\d+)?$/', $s)) $s = "'" . $s;
         return $s;
     }
 

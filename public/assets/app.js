@@ -93,3 +93,38 @@ document.addEventListener('change', function (e) {
     if (hesap.options[i].getAttribute('data-tur') === tur) { hesap.selectedIndex = i; break; }
   }
 });
+
+/* Toplu fiyat önizlemesi: satır arama, görünenleri seç/kaldır, seçili sayısı, onay */
+(function () {
+  var form = document.querySelector('form.tf-sec');
+  if (!form) return;
+  var govde = document.getElementById('tf-govde'), sayac = document.getElementById('tf-sayac');
+  var ara = form.querySelector('[data-satir-ara]');
+  function norm(s) { return String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  var satirlar = Array.prototype.slice.call(govde.rows);
+  var metin = satirlar.map(function (r) { return norm(r.cells[1].textContent + ' ' + r.cells[2].textContent); });
+  function guncelle() {
+    var secili = govde.querySelectorAll('input[type=checkbox]:checked').length;
+    sayac.textContent = secili + ' / ' + satirlar.length + ' ürün seçili';
+    return secili;
+  }
+  ara.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  ara.addEventListener('input', function () {
+    var k = norm(ara.value.trim()).split(/\s+/).filter(Boolean);
+    satirlar.forEach(function (r, i) { r.hidden = !k.every(function (w) { return metin[i].indexOf(w) !== -1; }); });
+  });
+  form.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sec-gorunen]');
+    if (!b) return;
+    var v = b.getAttribute('data-sec-gorunen') === '1';
+    satirlar.forEach(function (r) { if (!r.hidden) r.querySelector('input').checked = v; });
+    guncelle();
+  });
+  govde.addEventListener('change', guncelle);
+  form.addEventListener('submit', function (e) {
+    var n = guncelle();
+    if (n === 0) { e.preventDefault(); window.alert('Güncellenecek ürün seçilmedi.'); return; }
+    if (!window.confirm(n + ' ürünün fiyatı değişecek. Emin misiniz?')) e.preventDefault();
+  });
+  guncelle();
+})();
