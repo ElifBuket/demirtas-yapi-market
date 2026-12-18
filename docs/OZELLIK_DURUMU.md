@@ -1,6 +1,6 @@
 # Özellik durumu: brif, "böyle bir sistemde olması beklenenler" ve bilinçli sınırlar
 
-Son güncelleme: 18.12.2026. Test: 832 birim/iş kuralı testi + 408 HTTP kontrolü (4 rol), hepsi geçiyor.
+Son güncelleme: 18.12.2026. Test: 839 birim/iş kuralı testi + 412 HTTP kontrolü (4 rol), hepsi geçiyor.
 
 ## A. Brifte istenen ve yapılanlar
 | Brif maddesi | Durum |
@@ -57,6 +57,7 @@ Son güncelleme: 18.12.2026. Test: 832 birim/iş kuralı testi + 408 HTTP kontro
 3. Patron ile giriş yapıp **Parolamı değiştir**; deneme kullanıcılarının parolalarını yenileyin veya pasife alın.
 
 ## 18.12.2026 eklemeleri
+- Ürün görseli (yükle/değiştir/sil, listede küçük resim), satın alma formunda tek kutu tedarikçi + "Satır ekle", Yardım SSS açılır, boş grafik mesajı, Türkçe hareket türleri — var, test edildi.
 - Toplu fiyat güncelleme (patron; önizleme + onay, fiyat geçmişi, işlem kaydı), borç hatırlatma mesajı, kritik stoktan sipariş önerisi (düğme), KDV özeti + CSV, uygulama içi kullanım kılavuzu (/yardim) — var, test edildi.
 - Ürün stok ekstresi (tarih + depo, yürüyen bakiye, CSV) — var, test edildi.
 - Satış iadeleri listesi — var, test edildi.

@@ -17,7 +17,7 @@
     $stok = \App\Services\Birim::fromDecimal((string)$s['stok']);
     $kritik = $s['kritik_stok'] !== null && $stok <= \App\Services\Birim::fromDecimal((string)$s['kritik_stok']); ?>
     <tr><td class="kod"><?= e($s['stok_kodu']) ?></td>
-      <td><?= e($s['ad']) ?><?php if (!(int)$s['aktif']): ?> <span class="rozet engelli">Pasif</span><?php endif; ?><?php if ($s['barkod']): ?><span class="not"><?= e($s['barkod']) ?></span><?php endif; ?></td>
+      <td><?php if ($gk = \App\Services\UrunGorsel::adres((int)$s['id'])): ?><img src="<?= e($gk) ?>" alt="" class="urun-kucuk" loading="lazy"><?php endif; ?><?= e($s['ad']) ?><?php if (!(int)$s['aktif']): ?> <span class="rozet engelli">Pasif</span><?php endif; ?><?php if ($s['barkod']): ?><span class="not"><?= e($s['barkod']) ?></span><?php endif; ?></td>
       <td><?= e($s['kategori']) ?></td><td><?= e($s['temel_birim']) ?></td>
       <?php if ($alis): ?><td class="sayi"><?= $s['alis_fiyati'] === null ? '—' : e(\App\Services\Hesap::goster(\App\Services\Hesap::kurus((string)$s['alis_fiyati']))) ?></td><?php endif; ?>
       <td class="sayi"><?= $s['satis_fiyati'] === null ? '—' : e(\App\Services\Hesap::goster(\App\Services\Hesap::kurus((string)$s['satis_fiyati']))) ?></td>

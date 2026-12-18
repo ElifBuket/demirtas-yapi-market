@@ -357,6 +357,13 @@ $r = $D->gonder('/satin-alma/yeni', '/satin-alma/yeni', ['anahtar' => anahtarAl(
 ok('listede olmayan tedarikçi reddedilir (422)', $r['kod'] === 422, 'kod=' . $r['kod']);
 ok('Yardım SSS açılır (details)', str_contains($P->istek('GET', '/yardim')['govde'], '<details>'));
 
+// Ürün görseli (HTTP): yetki ve form
+$gu = (int)Db::value('SELECT id FROM urunler ORDER BY id LIMIT 1');
+ok('ürün kartında görsel yükleme formu', str_contains($D->istek('GET', '/urunler/duzenle?id=' . $gu)['govde'], 'enctype="multipart/form-data"'));
+ok('satışçı görsel yükleyemez (403)', $S->istek('POST', '/urunler/gorsel', ['_csrf' => $S->csrf('/'), 'id' => (string)$gu])['kod'] === 403);
+ok('dosya seçilmezse hata mesajıyla karta döner (303)', $D->gonder('/urunler/duzenle?id=' . $gu, '/urunler/gorsel', ['id' => (string)$gu])['kod'] === 303);
+ok('uploads klasöründe betik çalıştırmayı kapatan .htaccess var', str_contains((string)file_get_contents(dirname(__DIR__) . '/public/uploads/.htaccess'), 'Require all denied'));
+
 ok('sayfa app.js yükler', str_contains($P->istek('GET', '/')['govde'], '/assets/app.js'));
 
 echo "\nYönetim HTTP testleri: $pass geçti, $fail başarısız\n";

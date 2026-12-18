@@ -130,4 +130,26 @@ final class UrunController
         } catch (IsHatasi $e) { self::topluCiz($e->getMessage(), $d); return; }
         self::topluCiz(null, $d, $on);
     }
+
+    public static function gorsel(): void
+    {
+        $u = self::bul((int)($_POST['id'] ?? 0));
+        try {
+            $f = $_FILES['dosya'] ?? null;
+            if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) throw new IsHatasi('Bir görsel dosyası seçin.');
+            if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE) throw new IsHatasi('Görsel en çok 2 MB olabilir.');
+            if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name'])) throw new IsHatasi('Dosya yüklenemedi, tekrar deneyin.');
+            \App\Services\UrunGorsel::kaydet((int)$u['id'], (string)$f['tmp_name'], Auth::user());
+            flash_koy('basari', 'Ürün görseli kaydedildi.');
+        } catch (IsHatasi $e) { flash_koy('hata', $e->getMessage()); }
+        Http::redirect('/urunler/duzenle?id=' . $u['id']);
+    }
+
+    public static function gorselSil(): void
+    {
+        $u = self::bul((int)($_POST['id'] ?? 0));
+        \App\Services\UrunGorsel::sil((int)$u['id'], Auth::user());
+        flash_koy('basari', 'Ürün görseli silindi.');
+        Http::redirect('/urunler/duzenle?id=' . $u['id']);
+    }
 }

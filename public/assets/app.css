@@ -719,10 +719,12 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 .tf-liste thead th { position: sticky; top: 0; z-index: 2; }
 .tf-liste td:first-child, .tf-liste th:first-child { text-align: center; width: 5.5rem; }
 
-/* İşlem bağlantıları dar ekranda alt satıra geçsin (sağ sütunlar kesilmesin) */
-.cetvel td.islemler.sarar { white-space: normal; min-width: 8.5rem; max-width: 13rem; }
-.cetvel td.islemler.sarar a { display: inline-block; margin: .1rem .7rem .1rem 0; white-space: nowrap; }
-.cetvel td.islemler.sarar a + a { margin-left: 0; }
+/* İşlem bağlantıları: geniş ekranda tek satır, daha dar ekranda alt alta (sağ sütunlar kesilmesin) */
+@media (max-width: 1500px) {
+  .cetvel td.islemler.sarar { white-space: normal; min-width: 7rem; }
+  .cetvel td.islemler.sarar a { display: block; margin: .25rem 0; white-space: nowrap; }
+  .cetvel td.islemler.sarar a + a { margin-left: 0; }
+}
 /* Tablo + form içeren sayfalar (kullanıcılar vb.) dar sütuna sıkışmasın */
 .ana:has(> .tablo-kap):has(> .form-blok:not(.genis)) { max-width: 74rem; margin-inline: auto; }
 
@@ -734,3 +736,11 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 .yardim-sss summary::after { content: "+"; font-size: 1.2rem; line-height: 1; }
 .yardim-sss details[open] summary::after { content: "−"; }
 .yardim-sss details p { margin: 0 0 14px; max-width: 62ch; }
+
+/* Ürün görseli */
+.urun-gorsel-kutu { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 8px 0 20px; }
+.urun-gorsel { width: 180px; height: 180px; object-fit: contain; background: #fff; border: 1px solid var(--cizgi); border-radius: 12px; }
+.urun-gorsel.bos { display: flex; align-items: center; justify-content: center; color: var(--soluk, #6b7280); font-size: .9rem; background: var(--yuzey); }
+.gorsel-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
+.gorsel-form label { font-weight: 600; font-size: .88rem; }
+.urun-kucuk { width: 34px; height: 34px; object-fit: contain; background: #fff; border: 1px solid var(--cizgi); border-radius: 6px; vertical-align: middle; margin-right: 10px; }

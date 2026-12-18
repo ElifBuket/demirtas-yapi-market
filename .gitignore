@@ -5,3 +5,6 @@ node_modules/
 mobil/.expo/
 mobil/android/
 mobil/ios/
+
+# Yüklenen ürün görselleri GitHub'a gitmez (klasör ve .htaccess gider)
+public/uploads/urun/*.jpg

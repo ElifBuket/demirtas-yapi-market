@@ -70,6 +70,8 @@ $r->get('/urunler/yeni', [UrunController::class, 'yeniForm'], 'urun.yonet');
 $r->post('/urunler/yeni', [UrunController::class, 'yeni'], 'urun.yonet');
 $r->get('/urunler/duzenle', [UrunController::class, 'duzenleForm'], 'urun.yonet');
 $r->post('/urunler/duzenle', [UrunController::class, 'duzenle'], 'urun.yonet');
+$r->post('/urunler/gorsel', [UrunController::class, 'gorsel'], 'urun.yonet');
+$r->post('/urunler/gorsel-sil', [UrunController::class, 'gorselSil'], 'urun.yonet');
 $r->post('/urunler/cevrim', [UrunController::class, 'cevrim'], 'urun.yonet');
 $r->get('/urunler/toplu-fiyat', [UrunController::class, 'topluFiyatForm'], 'siparis.onayla');
 $r->post('/urunler/toplu-fiyat', [UrunController::class, 'topluFiyat'], 'siparis.onayla');

@@ -401,5 +401,21 @@ esit('metinde fatura ve vade', [str_contains($hm, 'F-1 – vade 01.11.2026 – 1
 esit('metinde toplam', str_contains($hm, 'Toplam: 1.734,50 TL'), true);
 esit('vadesi geçen yoksa liste boş (olmayan cari)', CariKart::vadesiGecenler(999999, '2026-12-18'), []);
 
+// ---- Ürün görseli ----
+use App\Services\UrunGorsel;
+$gp = sys_get_temp_dir() . '/gorsel_test.png'; $im = imagecreatetruecolor(1200, 800); imagepng($im, $gp);
+UrunGorsel::sil($ta, $patron);
+esit('başta görsel yok', UrunGorsel::var($ta), false);
+UrunGorsel::kaydet($ta, $gp, $patron);
+esit('görsel kaydedildi (JPEG, 640px)', [UrunGorsel::var($ta), getimagesize(UrunGorsel::yol($ta))[2], getimagesize(UrunGorsel::yol($ta))[0]], [true, IMAGETYPE_JPEG, 640]);
+esit('adres önbellek parametreli', str_contains((string)UrunGorsel::adres($ta), '/uploads/urun/' . $ta . '.jpg?v='), true);
+$kot = sys_get_temp_dir() . '/kotu.php'; file_put_contents($kot, '<?php echo 1;');
+hata('php dosyası görsel diye yüklenemez', fn() => UrunGorsel::kaydet($ta, $kot, $patron), 'JPG, PNG');
+file_put_contents($kot, "GIF89a<?php echo 1;"); hata('içi betik, başı görsel gibi dosya reddedilir', fn() => UrunGorsel::kaydet($ta, $kot, $patron));
+file_put_contents($kot, str_repeat('a', 2_100_000)); hata('2 MB üstü reddedilir', fn() => UrunGorsel::kaydet($ta, $kot, $patron), '2 MB');
+UrunGorsel::sil($ta, $patron);
+esit('görsel silindi', UrunGorsel::var($ta), false);
+@unlink($gp); @unlink($kot);
+
 echo "\nYönetim testleri: $pass geçti, $fail başarısız\n";
 exit($fail ? 1 : 0);

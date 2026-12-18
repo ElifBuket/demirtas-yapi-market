@@ -28,7 +28,22 @@
   <div class="satir"><button class="ana-dugme" type="submit">Kaydet</button><a class="ikincil" href="<?= e(url('/stok')) ?>">Vazgeç</a></div>
 </form>
 
-<?php if (!$yeni): ?>
+<?php if (!$yeni): $gorsel = \App\Services\UrunGorsel::adres((int)$u['id']); ?>
+<h2>Ürün görseli</h2>
+<div class="urun-gorsel-kutu">
+  <?php if ($gorsel): ?><img src="<?= e($gorsel) ?>" alt="<?= e($u['ad']) ?>" class="urun-gorsel"><?php else: ?><div class="urun-gorsel bos" aria-hidden="true">Görsel yok</div><?php endif; ?>
+  <div>
+    <form method="post" action="<?= e(url('/urunler/gorsel')) ?>" enctype="multipart/form-data" class="gorsel-form">
+      <?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$u['id'] ?>">
+      <label for="dosya">Görsel seçin (JPG, PNG, GIF, WEBP · en çok 2 MB)</label>
+      <input id="dosya" name="dosya" type="file" accept="image/jpeg,image/png,image/gif,image/webp" required>
+      <button class="ikincil" type="submit"><?= $gorsel ? 'Görseli değiştir' : 'Görseli yükle' ?></button>
+    </form>
+    <?php if ($gorsel): ?><form method="post" action="<?= e(url('/urunler/gorsel-sil')) ?>" data-onay="Ürün görseli silinsin mi?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$u['id'] ?>"><button class="ikincil kucuk" type="submit">Görseli sil</button></form><?php endif; ?>
+    <p class="not">Görsel küçültülüp JPEG olarak saklanır.</p>
+  </div>
+</div>
+
 <h2>Alt birimler</h2>
 <p class="giris-metin">Örnek: 1 palet = 40 torba. Satış ve stok ekranlarında bu birimlerle de miktar girilebilir.</p>
 <?php if ($cevrimler): ?><ul><?php foreach ($cevrimler as $c): ?><li>1 <?= e($c['alt_birim']) ?> = <?= e($c['pay']) ?><?= (int)$c['payda'] !== 1 ? '/' . e($c['payda']) : '' ?> <?= e($u['temel_birim']) ?></li><?php endforeach; ?></ul><?php endif; ?>

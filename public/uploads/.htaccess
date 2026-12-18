@@ -1,0 +1,6 @@
+# Yüklenen görseller: yalnızca görüntü olarak sunulur, hiçbir şey çalıştırılmaz.
+Options -Indexes -ExecCGI
+<FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh)$">
+  Require all denied
+</FilesMatch>
+RewriteEngine Off
