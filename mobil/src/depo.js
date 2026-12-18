@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-const A = { oturum: 'dy.oturum', onbellek: 'dy.onbellek', kuyruk: 'dy.kuyruk' };
+const A = { oturum: 'dy.oturum', onbellek: 'dy.onbellek', kuyruk: 'dy.kuyruk', sunucu: 'dy.sunucu' };
 async function oku(k, varsayilan) { try { const v = await AsyncStorage.getItem(k); return v ? JSON.parse(v) : varsayilan; } catch (e) { return varsayilan; } }
 async function yaz(k, v) { await AsyncStorage.setItem(k, JSON.stringify(v)); }
 export const oturumOku = async () => {
@@ -15,3 +15,5 @@ export const onbellekOku = () => oku(A.onbellek, { musteriler: [], urunler: [], 
 export const onbellekYaz = (o) => yaz(A.onbellek, o);
 export const kuyrukOku = () => oku(A.kuyruk, []);
 export const kuyrukYaz = (k) => yaz(A.kuyruk, k);
+export const sunucuOku = async () => { try { return await AsyncStorage.getItem(A.sunucu); } catch (e) { return null; } };
+export const sunucuYaz = (v) => AsyncStorage.setItem(A.sunucu, v);

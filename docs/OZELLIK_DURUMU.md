@@ -1,6 +1,6 @@
 # Özellik durumu: brif, "böyle bir sistemde olması beklenenler" ve bilinçli sınırlar
 
-Son güncelleme: 18.12.2026. Test: 839 birim/iş kuralı testi + 416 HTTP kontrolü (4 rol), hepsi geçiyor.
+Son güncelleme: 18.12.2026. Test: 839 birim/iş kuralı testi + 418 HTTP kontrolü (4 rol), hepsi geçiyor.
 
 ## A. Brifte istenen ve yapılanlar
 | Brif maddesi | Durum |

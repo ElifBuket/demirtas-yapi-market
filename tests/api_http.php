@@ -51,6 +51,10 @@ ok('satışçı yalnızca kendi müşterisini görür', $ids === [$c1], json_enc
 ok('senkron ürünlerinde barkod ve gorsel alanı var', array_key_exists('barkod', ($s['j']['urunler'][0] ?? [])) && array_key_exists('gorsel', ($s['j']['urunler'][0] ?? [])));
 ok('fiyatsız ürün listede yok', array_column($s['j']['urunler'] ?? [], 'id') === [$u1]);
 
+// panel: satışçı göremez
+ok('satışçı mobil paneli göremez (403)', api('GET', '/api/v1/panel', null, $T)['kod'] === 403);
+ok('jetonsuz panel 401', api('GET', '/api/v1/panel')['kod'] === 401);
+
 // sipariş: oluşturma, fiyatı sunucu belirler
 $k1 = anahtar();
 $p = api('POST', '/api/v1/siparisler', ['siparisler' => [['istemci_anahtar' => $k1, 'cari_id' => $c1, 'tarih' => date('Y-m-d'), 'kalemler' => [['urun_id' => $u1, 'miktar' => '3', 'fiyat' => '1']]]]], $T);
@@ -105,6 +109,8 @@ $pg = api('POST', '/api/v1/giris', ['kullanici_adi' => 'patron', 'parola' => get
 $PT = $pg['j']['token'] ?? '';
 $pp = api('POST', '/api/v1/siparisler', ['siparisler' => [['istemci_anahtar' => $k1, 'cari_id' => $c1, 'kalemler' => [['urun_id' => $u1, 'miktar' => '1']]]]], $PT);
 ok('başkasının anahtarı yeniden kullanılamaz', ($pp['j']['sonuclar'][0]['durum'] ?? '') === 'hata');
+$pn = api('GET', '/api/v1/panel', null, $PT);
+ok('patron mobil panel: 200 ve alanlar var', $pn['kod'] === 200 && isset($pn['j']['gunluk_satis'], $pn['j']['alacak'], $pn['j']['son_siparisler'], $pn['j']['kritik_liste']), substr($pn['ham'], 0, 200));
 ok('patron tüm müşterileri görür', count(api('GET', '/api/v1/senkron', null, $PT)['j']['musteriler'] ?? []) === 2);
 
 // pasif kullanıcı → jeton anında geçersiz

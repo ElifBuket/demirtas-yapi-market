@@ -40,3 +40,4 @@ export const cikis = (sunucu, jeton) => istek(sunucu, 'POST', '/api/v1/cikis', {
 export const senkron = (sunucu, jeton) => istek(sunucu, 'GET', '/api/v1/senkron', undefined, jeton);
 export const siparisGonder = (sunucu, jeton, govde) => istek(sunucu, 'POST', '/api/v1/siparisler', govde, jeton);
 export const sunucuSiparisleri = (sunucu, jeton) => istek(sunucu, 'GET', '/api/v1/siparisler', undefined, jeton);
+export const panel = (sunucu, jeton) => istek(sunucu, 'GET', '/api/v1/panel', undefined, jeton);

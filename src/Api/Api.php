@@ -30,6 +30,7 @@ final class Api
             switch ($rota) {
                 case 'POST /api/v1/cikis': self::cikis($kul); return;
                 case 'GET /api/v1/senkron': self::senkron($kul); return;
+                case 'GET /api/v1/panel': self::panel($kul); return;
                 case 'GET /api/v1/siparisler': self::siparisler($kul); return;
                 case 'POST /api/v1/siparisler': self::siparisGonder($kul); return;
             }
@@ -119,6 +120,36 @@ final class Api
             'barkod' => $u['barkod'] ?? null, 'gorsel' => \App\Services\UrunGorsel::adres((int)$u['id']),
         ], Db::all('SELECT u.id, u.stok_kodu, u.barkod, u.ad, u.temel_birim, u.kdv_orani, u.satis_fiyati, COALESCE((SELECT SUM(h.miktar) FROM stok_hareketleri h WHERE h.urun_id = u.id),0) AS stok FROM urunler u WHERE u.aktif = 1 AND u.satis_fiyati IS NOT NULL ORDER BY u.stok_kodu'));
         self::cikti(['sunucu_zamani' => date('c'), 'musteriler' => $musteriler, 'urunler' => $urunler]);
+    }
+
+    /** Patron için günün özeti (mobil "Panel" sekmesi). Yalnızca raporları görme yetkisi olan roller. */
+    private static function panel(array $kul): void
+    {
+        if (!Roles::can($kul['rol'], 'rapor.goruntule')) self::cikti(['hata' => 'Bu rol paneli göremez.'], 403);
+        $bugun = date('Y-m-d');
+        $o = \App\Services\Rapor::ozet($bugun);
+        $d = fn(int $k) => Hesap::dec($k);
+        $son = Db::all("SELECT s.belge_no, s.tarih, s.durum, s.toplam, c.unvan FROM siparisler s JOIN cariler c ON c.id = s.cari_id ORDER BY s.id DESC LIMIT 6");
+        $kritik = Db::all("SELECT u.stok_kodu, u.ad, u.temel_birim, u.kritik_stok, COALESCE((SELECT SUM(h.miktar) FROM stok_hareketleri h WHERE h.urun_id = u.id), 0) AS stok
+            FROM urunler u WHERE u.aktif = 1 AND u.kritik_stok IS NOT NULL HAVING stok <= u.kritik_stok ORDER BY (stok / NULLIF(u.kritik_stok, 0)) ASC, u.stok_kodu LIMIT 60");
+        $onay = Db::all("SELECT s.belge_no, s.tarih, s.toplam, c.unvan FROM siparisler s JOIN cariler c ON c.id = s.cari_id WHERE s.durum = 'onay_bekliyor' ORDER BY s.id DESC LIMIT 30");
+        $hafta = [];
+        for ($i = 6; $i >= 0; $i--) $hafta[date('Y-m-d', strtotime("-$i day"))] = 0;
+        foreach (Db::all("SELECT f.tarih, SUM(f.toplam) AS t FROM faturalar f WHERE f.tarih >= ? AND f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id) GROUP BY f.tarih", [array_key_first($hafta)]) as $g)
+            if (isset($hafta[$g['tarih']])) $hafta[$g['tarih']] = Hesap::kurus((string)$g['t']);
+        self::cikti([
+            'tarih' => $bugun,
+            'gunluk_satis' => $d($o['gunluk_satis']), 'aylik_satis' => $d($o['aylik_satis']),
+            'gunluk_tahsilat' => $d($o['gunluk_tahsilat']), 'aylik_tahsilat' => $d($o['aylik_tahsilat']),
+            'alacak' => $d($o['alacak']), 'borc' => $d($o['borc']), 'portfoy_cek' => $d($o['portfoy_cek']),
+            'kritik_stok' => (int)$o['kritik_stok'], 'onay_bekleyen' => (int)$o['onay_bekleyen'],
+            'bugun_siparis' => (int)Db::value('SELECT COUNT(*) FROM siparisler WHERE tarih = ?', [$bugun]),
+            'en_borclular' => array_map(fn($b) => ['unvan' => $b['unvan'], 'bakiye' => Hesap::dec(Hesap::kurus((string)$b['bakiye']))], \App\Services\Rapor::enBorclular(5)),
+            'son_siparisler' => array_map(fn($s) => ['belge_no' => $s['belge_no'], 'tarih' => $s['tarih'], 'durum' => $s['durum'], 'toplam' => (string)$s['toplam'], 'musteri' => $s['unvan']], $son),
+            'kritik_liste' => array_map(fn($u) => ['stok_kodu' => $u['stok_kodu'], 'ad' => $u['ad'], 'stok' => Birim::goster(Birim::fromDecimal((string)$u['stok'])), 'birim' => $u['temel_birim'], 'kritik' => Birim::goster(Birim::fromDecimal((string)$u['kritik_stok']))], $kritik),
+            'onay_liste' => array_map(fn($x) => ['belge_no' => $x['belge_no'], 'tarih' => $x['tarih'], 'toplam' => (string)$x['toplam'], 'musteri' => $x['unvan']], $onay),
+            'hafta' => array_map(fn($t, $k) => ['tarih' => $t, 'satis' => Hesap::dec($k)], array_keys($hafta), array_values($hafta)),
+        ]);
     }
 
     private static function siparisler(array $kul): void
