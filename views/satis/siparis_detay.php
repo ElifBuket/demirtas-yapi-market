@@ -9,6 +9,7 @@ $b = \App\Services\Hesap::belge($hesap, (int)$s['genel_iskonto_bp']);
 ?>
 <p class="giris-metin"><?= e($s['cari_kod']) ?> · <?= e($s['unvan']) ?> · <?= e(date('d.m.Y', strtotime($s['tarih']))) ?> · <?= e($s['depo']) ?> · <span class="rozet<?= $s['durum'] === 'onay_bekliyor' ? ' engelli' : '' ?>"><?= e(durum_ad($s['durum'])) ?></span></p>
 <?php if ($s['risk_notu']): ?><p class="hata"><?= e($s['risk_notu']) ?></p><?php endif; ?>
+<?php if (!empty($s['aciklama']) || !empty($s['teslim_tarihi'])): ?><p class="giris-metin"><?php if (!empty($s['teslim_tarihi'])): ?><strong>Teslimat:</strong> <?= e(date('d.m.Y', strtotime($s['teslim_tarihi']))) ?> <?php endif; ?><?php if (!empty($s['aciklama'])): ?><strong>Not:</strong> <?= e($s['aciklama']) ?><?php endif; ?></p><?php endif; ?>
 <div class="aksiyonlar">
   <?php if ($s['durum'] === 'onay_bekliyor' && can('siparis.onayla')): ?>
     <form method="post" action="<?= e(url('/siparisler/onayla')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><button class="ana-dugme" type="submit">Siparişi onayla</button></form>

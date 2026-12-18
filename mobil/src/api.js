@@ -39,5 +39,10 @@ export const giris = (sunucu, kullanici_adi, parola) => istek(sunucu, 'POST', '/
 export const cikis = (sunucu, jeton) => istek(sunucu, 'POST', '/api/v1/cikis', {}, jeton);
 export const senkron = (sunucu, jeton) => istek(sunucu, 'GET', '/api/v1/senkron', undefined, jeton);
 export const siparisGonder = (sunucu, jeton, govde) => istek(sunucu, 'POST', '/api/v1/siparisler', govde, jeton);
-export const sunucuSiparisleri = (sunucu, jeton) => istek(sunucu, 'GET', '/api/v1/siparisler', undefined, jeton);
+export const sunucuSiparisleri = (sunucu, jeton, durum) => istek(sunucu, 'GET', '/api/v1/siparisler' + (durum ? `?durum=${encodeURIComponent(durum)}` : ''), undefined, jeton);
+export const siparisDetay = (sunucu, jeton, id) => istek(sunucu, 'GET', `/api/v1/siparis?id=${encodeURIComponent(id)}`, undefined, jeton);
+export const siparisOnayla = (sunucu, jeton, id) => istek(sunucu, 'POST', '/api/v1/siparisler/onayla', { id }, jeton);
+export const siparisIptal = (sunucu, jeton, id) => istek(sunucu, 'POST', '/api/v1/siparisler/iptal', { id }, jeton);
+export const musteri = (sunucu, jeton, id, gun = 90) => istek(sunucu, 'GET', `/api/v1/musteri?id=${encodeURIComponent(id)}&gun=${gun}`, undefined, jeton);
+export const tahsilat = (sunucu, jeton, govde) => istek(sunucu, 'POST', '/api/v1/tahsilat', govde, jeton);
 export const panel = (sunucu, jeton) => istek(sunucu, 'GET', '/api/v1/panel', undefined, jeton);

@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS siparisler (
   matrah DECIMAL(15,2) NOT NULL, kdv DECIMAL(15,2) NOT NULL, toplam DECIMAL(15,2) NOT NULL,
   faturalanan_toplam DECIMAL(15,2) NOT NULL DEFAULT 0,
   risk_notu VARCHAR(255) NULL,
+  aciklama VARCHAR(200) NULL, teslim_tarihi DATE NULL,
   olusturan_id INT UNSIGNED NULL, onaylayan_id INT UNSIGNED NULL,
   kaynak_key VARCHAR(64) NULL UNIQUE,
   olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

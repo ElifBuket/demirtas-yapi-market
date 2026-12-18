@@ -70,3 +70,15 @@ test('aynı ürün iki kez eklenirse birleşir', () => {
   const r = Q.kalemleriBirlestir([{ urun_id: 1, miktar: '1.5', birim: '' }, { urun_id: 1, miktar: '2', birim: '' }, { urun_id: 2, miktar: '1', birim: '' }]);
   assert.equal(r.length, 2); assert.equal(r[0].miktar, '3.5');
 });
+
+test('not ve teslim tarihi girdide saklanır ve gövdeye eklenir; geçersiz tarih atılır', () => {
+  const g = Q.girdiOlustur({ anahtar: 'a'.repeat(32), cari: { id: 1, unvan: 'X' }, kalemler: [{ urun_id: 1, ad: 'U', miktar: '1', birim: '' }], tarih: '2026-12-19', simdi: 1, not: '  Sabah teslim  ', teslim: '2026-12-20' });
+  assert.equal(g.not, 'Sabah teslim');
+  assert.equal(g.teslim_tarihi, '2026-12-20');
+  const b = Q.govdeHazirla([g]).siparisler[0];
+  assert.equal(b.not, 'Sabah teslim');
+  assert.equal(b.teslim_tarihi, '2026-12-20');
+  const h = Q.girdiOlustur({ anahtar: 'b'.repeat(32), cari: { id: 1, unvan: 'X' }, kalemler: [{ urun_id: 1, ad: 'U', miktar: '1', birim: '' }], tarih: '2026-12-19', simdi: 1, teslim: 'yarin', not: 'y'.repeat(300) });
+  assert.equal(h.teslim_tarihi, '');
+  assert.equal(h.not.length, 200);
+});

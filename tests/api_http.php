@@ -113,6 +113,64 @@ $pn = api('GET', '/api/v1/panel', null, $PT);
 ok('patron mobil panel: 200 ve alanlar var', $pn['kod'] === 200 && isset($pn['j']['gunluk_satis'], $pn['j']['alacak'], $pn['j']['son_siparisler'], $pn['j']['kritik_liste']), substr($pn['ham'], 0, 200));
 ok('patron tüm müşterileri görür', count(api('GET', '/api/v1/senkron', null, $PT)['j']['musteriler'] ?? []) === 2);
 
+// ---- mobil: not/teslim, geçmiş, detay, onay, iptal, ekstre, tahsilat ----
+$kn = anahtar();
+$yarin = date('Y-m-d', strtotime('+1 day'));
+$rn = api('POST', '/api/v1/siparisler', ['siparisler' => [['istemci_anahtar' => $kn, 'cari_id' => $c1, 'tarih' => date('Y-m-d'), 'not' => "Sabah teslim\nlütfen", 'teslim_tarihi' => $yarin, 'kalemler' => [['urun_id' => $u1, 'miktar' => '2']]]]], $T);
+ok('notlu sipariş oluştu', ($rn['j']['sonuclar'][0]['durum'] ?? '') === 'olustu', $rn['ham']);
+$notId = (int)Db::value('SELECT id FROM siparisler WHERE kaynak_key = ?', ['siparis:' . $kn]);
+$notSatir = Db::one('SELECT aciklama, teslim_tarihi FROM siparisler WHERE id = ?', [$notId]);
+ok('not ve teslim tarihi kaydedildi', ($notSatir['teslim_tarihi'] ?? '') === $yarin && str_contains((string)$notSatir['aciklama'], 'Sabah teslim'), json_encode($notSatir));
+$kg = anahtar();
+api('POST', '/api/v1/siparisler', ['siparisler' => [['istemci_anahtar' => $kg, 'cari_id' => $c1, 'teslim_tarihi' => '2000-01-01', 'not' => str_repeat('x', 500), 'kalemler' => [['urun_id' => $u1, 'miktar' => '1']]]]], $T);
+$gs = Db::one('SELECT aciklama, teslim_tarihi FROM siparisler WHERE kaynak_key = ?', ['siparis:' . $kg]);
+ok('geçmiş teslim tarihi bugüne çekilir, uzun not kısaltılır', ($gs['teslim_tarihi'] ?? '') === date('Y-m-d') && mb_strlen((string)$gs['aciklama']) === 200);
+$gl = api('GET', '/api/v1/siparisler', null, $T);
+ok('geçmiş listesi id, kalem ve cari_id içerir', ($gl['j']['siparisler'][0]['id'] ?? 0) > 0 && isset($gl['j']['siparisler'][0]['kalem'], $gl['j']['siparisler'][0]['cari_id']), substr($gl['ham'], 0, 200));
+$dt = api('GET', '/api/v1/siparis?id=' . $notId, null, $T);
+ok('sipariş detayı: kalem, not, teslim, iptal edilebilir', $dt['kod'] === 200 && count($dt['j']['siparis']['kalemler'] ?? []) === 1 && ($dt['j']['siparis']['teslim_tarihi'] ?? '') === $yarin && ($dt['j']['siparis']['iptal_edilebilir'] ?? false) === true && ($dt['j']['siparis']['kalemler'][0]['urun_id'] ?? 0) === $u1 && ($dt['j']['siparis']['onaylanabilir'] ?? true) === false, substr($dt['ham'], 0, 300));
+// başkasının siparişi satışçıdan gizli
+$basSip = Db::insert("INSERT INTO siparisler (belge_no, cari_id, depo_id, tarih, durum, matrah, kdv, toplam) VALUES ('S-X-1', ?, (SELECT MIN(id) FROM depolar), CURDATE(), 'onay_bekliyor', 100, 20, 120)", [$c2]);
+ok('satışçı başka satışçının siparişini göremez (404)', api('GET', '/api/v1/siparis?id=' . $basSip, null, $T)['kod'] === 404);
+ok('satışçı onaylayamaz (403)', api('POST', '/api/v1/siparisler/onayla', ['id' => $notId], $T)['kod'] === 403);
+ok('satışçı başkasının siparişini iptal edemez (404)', api('POST', '/api/v1/siparisler/iptal', ['id' => $basSip], $T)['kod'] === 404);
+ok('jetonsuz onay 401', api('POST', '/api/v1/siparisler/onayla', ['id' => $basSip])['kod'] === 401);
+// satışçı kendi siparişini iptal eder
+$ik = api('POST', '/api/v1/siparisler/iptal', ['id' => $notId], $T);
+ok('satışçı kendi siparişini iptal eder', $ik['kod'] === 200 && Db::value('SELECT durum FROM siparisler WHERE id = ?', [$notId]) === 'iptal', $ik['ham']);
+ok('iptal edilmişi tekrar iptal 422', api('POST', '/api/v1/siparisler/iptal', ['id' => $notId], $T)['kod'] === 422);
+// patron: tüm geçmiş, onay bekleyenler, onay
+$pg2 = api('POST', '/api/v1/giris', ['kullanici_adi' => 'patron', 'parola' => getenv('PW_PATRON')]);
+$PT2 = $pg2['j']['token'] ?? '';
+$pl = api('GET', '/api/v1/siparisler', null, $PT2);
+ok('patron tüm siparişleri görür', count($pl['j']['siparisler'] ?? []) >= 3, substr($pl['ham'], 0, 200));
+$bk2 = api('GET', '/api/v1/siparisler?durum=onay_bekliyor', null, $PT2);
+ok('patron onay bekleyenleri süzer', count($bk2['j']['siparisler'] ?? []) === 1 && ($bk2['j']['siparisler'][0]['id'] ?? 0) === $basSip, $bk2['ham']);
+ok('geçersiz durum 422', api('GET', '/api/v1/siparisler?durum=xx', null, $PT2)['kod'] === 422);
+$on = api('POST', '/api/v1/siparisler/onayla', ['id' => $basSip], $PT2);
+ok('patron onaylar', $on['kod'] === 200 && Db::value('SELECT durum FROM siparisler WHERE id = ?', [$basSip]) === 'onayli', $on['ham']);
+ok('onaylanmışı tekrar onaylama 422', api('POST', '/api/v1/siparisler/onayla', ['id' => $basSip], $PT2)['kod'] === 422);
+ok('olmayan sipariş 404', api('POST', '/api/v1/siparisler/onayla', ['id' => 99999999], $PT2)['kod'] === 404);
+// ekstre
+$em = api('GET', '/api/v1/musteri?id=' . $c1, null, $T);
+ok('satışçı kendi müşterisinin ekstresini görür, tahsilat yetkisi yok', $em['kod'] === 200 && ($em['j']['tahsilat_yetkisi'] ?? true) === false && ($em['j']['musteri']['kod'] ?? '') === 'A1', substr($em['ham'], 0, 300));
+ok('satışçı başkasının müşterisini göremez (404)', api('GET', '/api/v1/musteri?id=' . $c2, null, $T)['kod'] === 404);
+ok('satışçı tahsilat giremez (403)', api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => anahtar(), 'cari_id' => $c1, 'tutar' => '10.00', 'yontem' => 'nakit'], $T)['kod'] === 403);
+// tahsilat (patron)
+$bakOnce = \App\Services\Satis::bakiye($c1);
+$ta = anahtar();
+$th = api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => $ta, 'cari_id' => $c1, 'tutar' => '1250.75', 'yontem' => 'nakit'], $PT2);
+ok('patron tahsilat girer', $th['kod'] === 200 && ($th['j']['tamam'] ?? false) === true && str_starts_with((string)($th['j']['belge_no'] ?? ''), 'THS-'), $th['ham']);
+ok('bakiye 1250,75 TL düştü', \App\Services\Satis::bakiye($c1) === $bakOnce - 125075, (string)\App\Services\Satis::bakiye($c1));
+$th2 = api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => $ta, 'cari_id' => $c1, 'tutar' => '1250.75', 'yontem' => 'nakit'], $PT2);
+ok('aynı anahtarla tekrar: yinelenmez', $th2['kod'] === 200 && ($th2['j']['zaten_var'] ?? false) === true && (int)Db::value('SELECT COUNT(*) FROM tahsilatlar WHERE kaynak_key = ?', ['tahsilat:' . $ta]) === 1, $th2['ham']);
+ok('çek/senet mobilde reddedilir (422)', api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => anahtar(), 'cari_id' => $c1, 'tutar' => '10', 'yontem' => 'cek'], $PT2)['kod'] === 422);
+ok('geçersiz tutar 422', api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => anahtar(), 'cari_id' => $c1, 'tutar' => '-5', 'yontem' => 'nakit'], $PT2)['kod'] === 422);
+ok('3 ondalıklı tutar 422', api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => anahtar(), 'cari_id' => $c1, 'tutar' => '1.005', 'yontem' => 'nakit'], $PT2)['kod'] === 422);
+ok('geçersiz anahtar 422', api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => 'abc', 'cari_id' => $c1, 'tutar' => '10', 'yontem' => 'nakit'], $PT2)['kod'] === 422);
+$pe = api('GET', '/api/v1/musteri?id=' . $c1 . '&gun=30', null, $PT2);
+ok('patron ekstresinde tahsilat hareketi ve yetki var', ($pe['j']['tahsilat_yetkisi'] ?? false) === true && count($pe['j']['hareketler'] ?? []) >= 1 && ($pe['j']['hareketler'][0]['tur'] ?? '') === 'tahsilat', substr($pe['ham'], 0, 300));
+
 // pasif kullanıcı → jeton anında geçersiz
 Db::run("UPDATE kullanicilar SET aktif = 0 WHERE kullanici_adi = 'satisci'");
 ok('pasif kullanıcının jetonu 401', api('GET', '/api/v1/senkron', null, $T)['kod'] === 401);

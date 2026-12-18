@@ -14,11 +14,13 @@ import { barkodlaBul, urunAra, gorselAdresi } from './src/urunbul';
 
 const CANLI = 'https://demirtasyapi.rf.gd';
 const para = (v) => { const n = Number(v); return Number.isFinite(n) ? n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺' : '—'; };
-const SIP_DURUM = { onay_bekliyor: 'Onay bekliyor', onaylandi: 'Onaylandı', sevk_edildi: 'Sevk edildi', kismi_sevk: 'Kısmi sevk', faturalandi: 'Faturalandı', iptal: 'İptal' };
+const SIP_DURUM = { onay_bekliyor: 'Onay bekliyor', onayli: 'Onaylı', onaylandi: 'Onaylı', sevk_edildi: 'Sevk edildi', kismi_sevk: 'Kısmi sevk', faturalandi: 'Faturalandı', iptal: 'İptal' };
 const R = { cimento: '#E9EBEC', lacivert: '#17222D', sari: '#F2B705', tugla: '#A63D2A', yesil: '#2E7A57', beyaz: '#fff' };
 const C = { zemin: '#eef1f6', lacivert: '#0f1b2d', sari: '#F2B705', yazi: '#0f1b2d', soluk: '#64748b', cizgi: '#e3e8ef', yesil: '#15803d', kirmizi: '#dc2626', mavi: '#2563eb', turuncu: '#ea580c' };
 const kisaTarih = (t) => String(t || '').split('-').reverse().join('.');
 const GUN = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+const telefonYok = () => Alert.alert('Telefon kayıtlı değil', 'Bu müşteri için telefon numarası kayıtlı değil. Numara müşteri kartına eklendiğinde bu düğmeler arama ve WhatsApp açar.');
+const gunEkle = (n) => { const d = new Date(); d.setDate(d.getDate() + n); const p = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const bugun = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const DURUM = { bekliyor: 'Gönderilmeyi bekliyor', gonderildi: 'Gönderildi', hata: 'Hata — düzeltin' };
 
@@ -105,19 +107,26 @@ function Giris({ onGiris }) {
           <TextInput style={s.gGirdi} value={sunucu} onChangeText={setSunucu} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
           <Pressable onPress={() => setSunucu(CANLI)}><Text style={s.gGosterYazi}>Canlı adrese döndür</Text></Pressable>
         </View>)}
-      <Text style={s.gSurum}>Sürüm 1.1</Text>
+      <Text style={s.gSurum}>Sürüm 1.2</Text>
     </ScrollView></KeyboardAvoidingView></View>
   );
 }
 
 function Sayfa({ acik, baslik, kapat, children }) {
+  const [klavye, setKlavye] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined; // Android pencereyi kendisi küçültür
+    const a = Keyboard.addListener('keyboardWillShow', (e) => setKlavye(e.endCoordinates.height));
+    const b = Keyboard.addListener('keyboardWillHide', () => setKlavye(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
   return (
     <Modal visible={acik} animationType="slide" transparent onRequestClose={kapat}>
       <Pressable style={t.perde} onPress={kapat} />
-      <View style={t.sayfaKart}>
+      <View style={[t.sayfaKart, klavye > 0 && { marginBottom: klavye, maxHeight: '92%' }]}>
         <View style={t.tutamac} />
         <View style={t.sayfaUst}><Text style={t.sayfaBaslik}>{baslik}</Text><Pressable onPress={kapat} style={t.kapat}><Text style={t.kapatYazi}>✕</Text></Pressable></View>
-        <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>{children}</ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>{children}</ScrollView>
       </View>
     </Modal>
   );
@@ -167,7 +176,7 @@ function HaftaGrafigi({ hafta }) {
 
 const saatYaz = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); };
 
-function PanelEkrani({ oturum, oturumGecersiz }) {
+function PanelEkrani({ oturum, oturumGecersiz, onayaGit, musteriAc }) {
   const [v, setV] = useState(null); const [hata, setHata] = useState(''); const [yenileniyor, setYenileniyor] = useState(false);
   const [acik, setAcik] = useState(null); const [sonYukleme, setSonYukleme] = useState(null);
   const yukle = useCallback(async () => {
@@ -204,7 +213,7 @@ function PanelEkrani({ oturum, oturumGecersiz }) {
           <Kutu ikon="💵" baslik="Bu ay tahsilat" deger={para(v.aylik_tahsilat)} renk={C.yesil} zemin="#dcfce7" />
           <Kutu ikon="📥" baslik="Toplam alacak" deger={para(v.alacak)} alt={`Portföyde çek ${para(v.portfoy_cek)}`} zemin="#dbeafe" />
           <Kutu ikon="📤" baslik="Tedarikçiye borç" deger={para(v.borc)} renk={C.kirmizi} zemin="#fee2e2" />
-          <Kutu ikon="⏳" baslik="Onay bekleyen" deger={String(v.onay_bekleyen)} alt={v.onay_bekleyen ? 'Listeyi gör' : 'Hepsi onaylı'} renk={v.onay_bekleyen ? C.turuncu : C.yesil} zemin="#ffedd5" onPress={v.onay_bekleyen ? () => setAcik('onay') : undefined} />
+          <Kutu ikon="⏳" baslik="Onay bekleyen" deger={String(v.onay_bekleyen)} alt={v.onay_bekleyen ? 'Onaylamak için dokun' : 'Hepsi onaylı'} renk={v.onay_bekleyen ? C.turuncu : C.yesil} zemin="#ffedd5" onPress={v.onay_bekleyen ? onayaGit : undefined} />
           <Kutu ikon="📦" baslik="Kritik stok" deger={String(v.kritik_stok)} alt={v.kritik_stok ? 'Listeyi gör' : 'Stoklar yeterli'} renk={v.kritik_stok ? C.kirmizi : C.yesil} zemin="#fee2e2" onPress={v.kritik_stok ? () => setAcik('kritik') : undefined} />
         </View>
 
@@ -222,11 +231,11 @@ function PanelEkrani({ oturum, oturumGecersiz }) {
           <Text style={t.bolumBaslik2}>En çok borcu olan müşteriler</Text>
           <View style={t.liste}>
             {v.en_borclular.map((x, i) => (
-              <View key={i} style={[t.satir, i > 0 && t.satirCizgi]}>
+              <Pressable key={i} style={({ pressed }) => [t.satir, i > 0 && t.satirCizgi, pressed && { opacity: 0.6 }]} onPress={() => x.id && musteriAc({ id: x.id, unvan: x.unvan })}>
                 <View style={[t.sira]}><Text style={t.siraYazi}>{i + 1}</Text></View>
                 <Text style={[t.satirAd, { flex: 1 }]} numberOfLines={1}>{x.unvan}</Text>
                 <Text style={[t.satirTutar, { color: C.kirmizi }]}>{para(x.bakiye)}</Text>
-              </View>))}
+              </Pressable>))}
           </View>
         </>)}
       </>)}
@@ -237,14 +246,6 @@ function PanelEkrani({ oturum, oturumGecersiz }) {
             <View style={{ flex: 1 }}><Text style={t.satirAd} numberOfLines={2}>{x.ad}</Text><Text style={t.soluk2}>{x.stok_kodu} · Kritik seviye {x.kritik} {x.birim}</Text></View>
             <View style={[t.chip, t.chipKirmizi]}><Text style={[t.chipYazi, { color: C.kirmizi }]}>{x.stok} {x.birim}</Text></View>
           </View>))}
-      </Sayfa>
-      <Sayfa acik={acik === 'onay'} baslik={`Onay bekleyen siparişler · ${v ? v.onay_bekleyen : 0}`} kapat={() => setAcik(null)}>
-        {v && v.onay_liste.map((x) => (
-          <View key={x.belge_no} style={t.sheetSatir}>
-            <View style={{ flex: 1 }}><Text style={t.satirAd} numberOfLines={1}>{x.musteri}</Text><Text style={t.soluk2}>{x.belge_no} · {kisaTarih(x.tarih)}</Text></View>
-            <Text style={t.satirTutar}>{para(x.toplam)}</Text>
-          </View>))}
-        <Text style={[t.soluk2, { marginTop: 12 }]}>Onaylamak için web panelini kullanın.</Text>
       </Sayfa>
     </ScrollView>
   );
@@ -286,7 +287,7 @@ function BarkodOkuyucu({ acik, kapat, okundu }) {
   );
 }
 
-function YeniSiparis({ onbellek, kuyrukEkle, sunucu }) {
+function YeniSiparis({ onbellek, kuyrukEkle, sunucu, taslak, taslakKullanildi, musteriAc }) {
   const [cari, setCari] = useState(null); const [ara, setAra] = useState(''); const [uAra, setUAra] = useState('');
   const [kalemler, setKalemler] = useState([]); const [kamera, setKamera] = useState(false); const [not, setNot] = useState('');
   const musteriler = useMemo(() => onbellek.musteriler.filter((m) => (m.unvan + m.kod).toLocaleLowerCase('tr').includes(ara.toLocaleLowerCase('tr'))).slice(0, 40), [onbellek.musteriler, ara]);
@@ -306,17 +307,24 @@ function YeniSiparis({ onbellek, kuyrukEkle, sunucu }) {
     if (u) { ekle(u); setKamera(false); setNot(`Eklendi: ${u.ad}`); return; }
     Alert.alert('Ürün bulunamadı', `"${kod}" ile eşleşen ürün yok. Elle aramayı deneyin.`, [{ text: 'Tamam', onPress: tekrar }]);
   }
+  const [siparisNotu, setSiparisNotu] = useState(''); const [teslimGun, setTeslimGun] = useState(null);
+  useEffect(() => {
+    if (!taslak) return;
+    setCari(taslak.cari); setSiparisNotu(''); setTeslimGun(null); setNot('Önceki siparişin kalemleri eklendi; miktarları kontrol edin.');
+    setKalemler(taslak.kalemler.map((k) => ({ urun_id: k.urun_id, ad: k.ad, miktar: String(k.miktar_ham || '1').replace(',', '.'), birim: '', gorsel: ((onbellek.urunler.find((u) => u.id === k.urun_id) || {}).gorsel) || null })));
+    taslakKullanildi();
+  }, [taslak]);
   const [kaydediyor, setKaydediyor] = useState(false);
   async function kaydet() {
     if (kaydediyor) return;
     setKaydediyor(true);
     try {
       const anahtar = Q.yeniAnahtar(await Crypto.getRandomBytesAsync(16)); // anahtar bir kez üretilir
-      const girdi = Q.girdiOlustur({ anahtar, cari, kalemler, tarih: bugun(), simdi: Date.now() });
+      const girdi = Q.girdiOlustur({ anahtar, cari, kalemler, tarih: bugun(), simdi: Date.now(), not: siparisNotu, teslim: teslimGun === null ? '' : gunEkle(teslimGun) });
       await kuyrukEkle(girdi); // kuyruğa yazar ve hemen göndermeyi dener
       const son = (await Depo.kuyrukOku()).find((g) => g.istemci_anahtar === girdi.istemci_anahtar);
       const musteri = cari.unvan;
-      setCari(null); setKalemler([]); setAra(''); setNot('');
+      setCari(null); setKalemler([]); setAra(''); setNot(''); setSiparisNotu(''); setTeslimGun(null);
       if (son && son.durum === 'gonderildi') Alert.alert('Sipariş kaydedildi ✓', `${son.belge_no ? 'Belge no: ' + son.belge_no + '\n' : ''}${musteri}`);
       else if (son && son.durum === 'hata') Alert.alert('Sipariş reddedildi', (son.mesaj || 'Sunucu siparişi kabul etmedi.') + '\nKuyruk sekmesinden ayrıntıyı görebilirsiniz.');
       else Alert.alert('Kuyruğa alındı', 'Şu an sunucuya ulaşılamıyor. Sipariş telefonda güvende; bağlantı gelince otomatik gönderilir.');
@@ -353,12 +361,12 @@ function YeniSiparis({ onbellek, kuyrukEkle, sunucu }) {
         </View>
         <Pressable onPress={() => setCari(null)} style={t.degistir}><Text style={t.degistirYazi}>Değiştir</Text></Pressable>
       </View>
-      {(aramaAdresi(cari.telefon) || whatsappAdresi(cari.telefon)) ? (
+      {(
         <View style={t.iletisim}>
-          <Pressable style={t.iletisimDugme} onPress={() => Linking.openURL(aramaAdresi(cari.telefon)).catch(() => Alert.alert('Aranamadı', 'Bu cihazdan arama yapılamıyor.'))}><Text style={t.iletisimYazi}>📞 Ara</Text></Pressable>
-          <Pressable style={[t.iletisimDugme, { backgroundColor: '#dcfce7' }]} onPress={() => Linking.openURL(whatsappAdresi(cari.telefon)).catch(() => Alert.alert('Açılamadı', 'WhatsApp açılamadı.'))}><Text style={[t.iletisimYazi, { color: '#15803d' }]}>💬 WhatsApp</Text></Pressable>
-          <Text style={[t.soluk, { alignSelf: 'center', flexShrink: 1 }]} numberOfLines={1}>{cari.telefon}</Text>
-        </View>) : null}
+          <Pressable style={[t.iletisimDugme, !aramaAdresi(cari.telefon) && { opacity: 0.55 }]} onPress={() => { const u = aramaAdresi(cari.telefon); if (!u) { telefonYok(); return; } Linking.openURL(u).catch(() => Alert.alert('Aranamadı', 'Bu cihazdan arama yapılamıyor.')); }}><Text style={t.iletisimYazi}>📞 Ara</Text></Pressable>
+          <Pressable style={[t.iletisimDugme, { backgroundColor: '#fef3c7' }]} onPress={() => musteriAc({ id: cari.id, unvan: cari.unvan })}><Text style={[t.iletisimYazi, { color: '#b45309' }]}>📒 Ekstre</Text></Pressable>
+          <Pressable style={[t.iletisimDugme, { backgroundColor: '#dcfce7' }, !whatsappAdresi(cari.telefon) && { opacity: 0.55 }]} onPress={() => { const u = whatsappAdresi(cari.telefon); if (!u) { telefonYok(); return; } Linking.openURL(u).catch(() => Alert.alert('Açılamadı', 'WhatsApp açılamadı.')); }}><Text style={[t.iletisimYazi, { color: '#15803d' }]}>💬 WhatsApp</Text></Pressable>
+        </View>)}
       <Text style={t.bolumBaslik}>Ürün ekle</Text>
       <View style={t.araSatir}>
         <View style={[t.aramaKutu, { flex: 1, marginBottom: 0 }]}><Text style={t.aramaIkon}>🔍</Text><TextInput style={t.aramaGirdi} value={uAra} onChangeText={setUAra} placeholder="Ad, stok kodu veya barkod" placeholderTextColor="#94a3b8" /></View>
@@ -383,6 +391,9 @@ function YeniSiparis({ onbellek, kuyrukEkle, sunucu }) {
             <Pressable style={t.adetDugme} onPress={() => artir(i, 1)}><Text style={t.adetYazi}>+</Text></Pressable>
           </View>
         </View>))}
+      <Text style={t.bolumBaslik}>Teslimat ve not</Text>
+      <View style={t.chipSatir}>{[[null, 'Belirtilmedi'], [0, 'Bugün'], [1, 'Yarın'], [2, '2 gün sonra'], [7, '1 hafta sonra']].map(([g, ad]) => (<Pressable key={String(g)} onPress={() => setTeslimGun(g)} style={[t.secChip, teslimGun === g && t.secChipAktif]}><Text style={[t.secChipYazi, teslimGun === g && { color: '#fff' }]}>{ad}</Text></Pressable>))}</View>
+      <TextInput style={t.notGirdi} value={siparisNotu} onChangeText={setSiparisNotu} placeholder="Sipariş notu (isteğe bağlı) — ör. sabah teslim" placeholderTextColor="#94a3b8" maxLength={200} multiline />
       <Text style={[t.soluk, { marginTop: 6 }]}>Fiyat ve toplam sunucuda güncel liste fiyatıyla hesaplanır.</Text>
       <Pressable onPress={kaydet} disabled={kalemler.length === 0 || kaydediyor} style={[t.anaDugme, (kalemler.length === 0 || kaydediyor) && t.anaDugmeKapali]}>
         <Text style={t.anaDugmeYazi}>{kaydediyor ? 'Gönderiliyor…' : 'Siparişi kaydet'}</Text>
@@ -441,10 +452,160 @@ function UrunlerEkrani({ onbellek, sunucu, yenile, yenileniyor }) {
   );
 }
 
+const TUTAR_RE = /^\d{1,12}(\.\d{1,2})?$/;
+const YONTEM = [['nakit', 'Nakit'], ['havale', 'Havale'], ['kredi_karti', 'Kredi kartı']];
+
+function MusteriSayfasi({ musteri, oturum, kapat, oturumGecersiz }) {
+  const [v, setV] = useState(null); const [hata, setHata] = useState(''); const [yukleniyor, setYukleniyor] = useState(false);
+  const [form, setForm] = useState(false); const [tutar, setTutar] = useState(''); const [yontem, setYontem] = useState('nakit'); const [hesap, setHesap] = useState(null); const [gonderiyor, setGonderiyor] = useState(false);
+  const anahtar = useRef(null);
+  const yukle = useCallback(async () => {
+    if (!musteri) return;
+    setYukleniyor(true); setHata('');
+    try { setV(await Api.musteri(oturum.sunucu, oturum.token, musteri.id)); }
+    catch (e) { if (e.kod === 401) oturumGecersiz(); else setHata(e.kod === 404 && /Bulunamad/.test(e.message) && !/Müşteri/.test(e.message) ? 'Sunucu bu sürümün ekstre özelliğini bilmiyor; sunucuyu güncelleyin.' : (e.message || 'Yüklenemedi.')); }
+    finally { setYukleniyor(false); }
+  }, [musteri, oturum, oturumGecersiz]);
+  useEffect(() => { setV(null); setForm(false); setTutar(''); setHesap(null); setYontem('nakit'); anahtar.current = null; if (musteri) yukle(); }, [musteri, yukle]);
+
+  async function formAc() { anahtar.current = Q.yeniAnahtar(await Crypto.getRandomBytesAsync(16)); setForm(true); }
+  async function kaydet() {
+    const ham = tutar.trim().replace(/\s/g, '').replace(',', '.');
+    if (!TUTAR_RE.test(ham) || parseFloat(ham) <= 0) { Alert.alert('Tutar geçersiz', 'Örnek: 1250,75 (en çok 2 ondalık).'); return; }
+    Alert.alert('Tahsilat kaydedilsin mi?', `${para(ham)} · ${YONTEM.find((y) => y[0] === yontem)[1]}\n${musteri.unvan}\n\nKaydedilen tahsilat sonradan web panelinden iptal edilebilir.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Kaydet', onPress: async () => {
+        setGonderiyor(true);
+        try {
+          const r = await Api.tahsilat(oturum.sunucu, oturum.token, { istemci_anahtar: anahtar.current, cari_id: musteri.id, tutar: ham, yontem, hesap_id: hesap });
+          setForm(false); setTutar(''); anahtar.current = null;
+          Alert.alert('Tahsilat kaydedildi ✓', `${r.belge_no}${r.bakiye !== undefined ? '\nYeni bakiye: ' + para(r.bakiye) : ''}`);
+          yukle();
+        } catch (e) {
+          if (e.kod === 401) oturumGecersiz();
+          else Alert.alert('Kaydedilemedi', e.kod === 0 ? 'Sunucuya ulaşılamadı. Tahsilat kaydedilmedi; internet gelince aynı formdan tekrar deneyebilirsiniz (çift kayıt olmaz).' : e.message);
+        } finally { setGonderiyor(false); }
+      } },
+    ]);
+  }
+  const kap = Number(v && v.kapanis);
+  return (
+    <Sayfa acik={!!musteri} baslik={musteri ? musteri.unvan : ''} kapat={kapat}>
+      {!!hata && <View style={t.hataKutu}><Text style={t.hataYazi}>{hata}</Text></View>}
+      {!v && !hata && <ActivityIndicator style={{ marginTop: 30 }} />}
+      {v && (<>
+        <View style={t.bilgiIzgara}>
+          <View style={t.bilgiKutu}><Text style={t.kutuBaslik}>Güncel bakiye</Text><Text style={[t.bilgiDeger, { color: kap > 0 ? C.kirmizi : C.yesil }]}>{para(v.kapanis)}</Text></View>
+          <View style={t.bilgiKutu}><Text style={t.kutuBaslik}>Son {v.gun} gün</Text><Text style={t.soluk}>Borç {para(v.borc)}</Text><Text style={t.soluk}>Tahsilat {para(v.alacak)}</Text></View>
+        </View>
+        {v.tahsilat_yetkisi && !form && <Pressable style={[t.anaDugme, { marginTop: 14 }]} onPress={formAc}><Text style={t.anaDugmeYazi}>Tahsilat al</Text></Pressable>}
+        {form && (
+          <View style={t.tahsilatKutu}>
+            <Text style={t.bolumBaslik}>Tahsilat</Text>
+            <TextInput style={t.tutarGirdi} value={tutar} onChangeText={setTutar} placeholder="Tutar (₺)" placeholderTextColor="#94a3b8" keyboardType="decimal-pad" autoFocus />
+            <View style={t.chipSatir}>{YONTEM.map(([k, ad]) => (<Pressable key={k} onPress={() => setYontem(k)} style={[t.secChip, yontem === k && t.secChipAktif]}><Text style={[t.secChipYazi, yontem === k && { color: '#fff' }]}>{ad}</Text></Pressable>))}</View>
+            {v.hesaplar.length > 0 && (<><Text style={[t.soluk, { marginTop: 10 }]}>Kasa / banka hesabı (isteğe bağlı)</Text>
+              <View style={t.chipSatir}>{v.hesaplar.map((h) => (<Pressable key={h.id} onPress={() => setHesap(hesap === h.id ? null : h.id)} style={[t.secChip, hesap === h.id && t.secChipAktif]}><Text style={[t.secChipYazi, hesap === h.id && { color: '#fff' }]}>{h.ad}</Text></Pressable>))}</View></>)}
+            <Pressable style={[t.anaDugme, gonderiyor && t.anaDugmeKapali]} disabled={gonderiyor} onPress={kaydet}><Text style={t.anaDugmeYazi}>{gonderiyor ? 'Kaydediliyor…' : 'Tahsilatı kaydet'}</Text></Pressable>
+            <Pressable onPress={() => setForm(false)}><Text style={[t.baglanti2, { textAlign: 'center', marginTop: 8 }]}>Vazgeç</Text></Pressable>
+          </View>)}
+        <Text style={t.bolumBaslik}>Hareketler {yukleniyor && <Text style={t.soluk}>· yenileniyor</Text>}</Text>
+        {v.hareketler.length === 0 && <Text style={t.soluk}>Bu aralıkta hareket yok.</Text>}
+        {v.hareketler.map((h, i) => (
+          <View key={i} style={[t.sheetSatir, { alignItems: 'flex-start' }]}>
+            <View style={{ flex: 1 }}><Text style={t.satirAd} numberOfLines={2}>{h.aciklama || h.tur}</Text><Text style={t.soluk2}>{kisaTarih(h.tarih)} · bakiye {para(h.bakiye)}</Text></View>
+            <Text style={[t.satirTutar, { color: Number(h.borc) > 0 ? C.kirmizi : C.yesil }]}>{Number(h.borc) > 0 ? '+' + para(h.borc) : '−' + para(h.alacak)}</Text>
+          </View>))}
+      </>)}
+    </Sayfa>
+  );
+}
+
+// ---------- Siparişler: geçmiş, onay, kuyruk ----------
+function SiparisDetay({ id, oturum, kapat, oturumGecersiz, onbellek, tekrar, degisti }) {
+  const [d, setD] = useState(null); const [hata, setHata] = useState(''); const [isliyor, setIsliyor] = useState(false);
+  useEffect(() => {
+    setD(null); setHata('');
+    if (!id) return;
+    (async () => { try { setD((await Api.siparisDetay(oturum.sunucu, oturum.token, id)).siparis); } catch (e) { if (e.kod === 401) oturumGecersiz(); else setHata(e.message || 'Yüklenemedi.'); } })();
+  }, [id, oturum, oturumGecersiz]);
+  async function islem(ad, fn, mesaj) {
+    setIsliyor(true);
+    try { await fn(oturum.sunucu, oturum.token, id); Alert.alert(mesaj, d.belge_no); degisti(); kapat(); }
+    catch (e) { if (e.kod === 401) oturumGecersiz(); else Alert.alert(ad + ' başarısız', e.message); }
+    finally { setIsliyor(false); }
+  }
+  const musteri = d ? onbellek.musteriler.find((m) => m.id === d.cari_id) : null;
+  return (
+    <Sayfa acik={!!id} baslik={d ? d.belge_no : 'Sipariş'} kapat={kapat}>
+      {!!hata && <View style={t.hataKutu}><Text style={t.hataYazi}>{hata}</Text></View>}
+      {!d && !hata && <ActivityIndicator style={{ marginTop: 30 }} />}
+      {d && (<>
+        <Text style={t.musteriAd}>{d.musteri}</Text>
+        <Text style={t.soluk}>{kisaTarih(d.tarih)} · {SIP_DURUMA(d.durum)}</Text>
+        {!!d.risk_notu && <Text style={t.uyariNot}>⚠ {d.risk_notu}</Text>}
+        {(!!d.teslim_tarihi || !!d.not) && (
+          <View style={t.notKutu}>
+            {!!d.teslim_tarihi && <Text style={t.notYazi}>🚚 Teslimat: {kisaTarih(d.teslim_tarihi)}</Text>}
+            {!!d.not && <Text style={t.notYazi}>📝 {d.not}</Text>}
+          </View>)}
+        <Text style={t.bolumBaslik}>Kalemler</Text>
+        {d.kalemler.map((k, i) => (
+          <View key={i} style={[t.sheetSatir, { alignItems: 'flex-start' }]}>
+            <View style={{ flex: 1 }}><Text style={t.satirAd} numberOfLines={2}>{k.ad}</Text><Text style={t.soluk2}>{k.stok_kodu} · {para(k.fiyat)} / {k.birim} · KDV %{k.kdv}</Text></View>
+            <Text style={t.satirTutar}>{k.miktar} {k.birim}</Text>
+          </View>))}
+        <View style={t.toplamSatir}><Text style={t.soluk}>Matrah {para(d.matrah)} · KDV {para(d.kdv)}</Text><Text style={t.toplamYazi}>{para(d.toplam)}</Text></View>
+        {d.onaylanabilir && <Pressable style={[t.anaDugme, isliyor && t.anaDugmeKapali]} disabled={isliyor} onPress={() => Alert.alert('Sipariş onaylansın mı?', `${d.musteri}\n${para(d.toplam)}`, [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Onayla', onPress: () => islem('Onay', Api.siparisOnayla, 'Sipariş onaylandı ✓') }])}><Text style={t.anaDugmeYazi}>✓ Siparişi onayla</Text></Pressable>}
+        {musteri && d.kalemler.length > 0 && <Pressable style={t.ikincilDugme} onPress={() => { kapat(); tekrar(musteri, d.kalemler); }}><Text style={t.ikincilYazi}>↻ Tekrar sipariş ver</Text></Pressable>}
+        {d.iptal_edilebilir && <Pressable style={t.tehlikeDugme} disabled={isliyor} onPress={() => Alert.alert('Sipariş iptal edilsin mi?', `${d.belge_no} · ${d.musteri}`, [{ text: 'Vazgeç', style: 'cancel' }, { text: 'İptal et', style: 'destructive', onPress: () => islem('İptal', Api.siparisIptal, 'Sipariş iptal edildi') }])}><Text style={t.tehlikeYazi}>Siparişi iptal et</Text></Pressable>}
+      </>)}
+    </Sayfa>
+  );
+}
+
+function SiparislerEkrani({ oturum, oturumGecersiz, onbellek, patron, ilkSegment, kuyrukProps, tekrar, bekleyenSayi }) {
+  const [seg, setSeg] = useState(ilkSegment || 'gecmis');
+  const [liste, setListe] = useState(null); const [hata, setHata] = useState(''); const [yenileniyor, setYenileniyor] = useState(false); const [secili, setSecili] = useState(null);
+  useEffect(() => { if (ilkSegment) setSeg(ilkSegment); }, [ilkSegment]);
+  const yukle = useCallback(async () => {
+    if (seg === 'kuyruk') return;
+    setYenileniyor(true); setHata('');
+    try { setListe((await Api.sunucuSiparisleri(oturum.sunucu, oturum.token, seg === 'onay' ? 'onay_bekliyor' : '')).siparisler); }
+    catch (e) { if (e.kod === 401) oturumGecersiz(); else setHata(e.kod === 0 ? 'Sunucuya ulaşılamadı. Çevrimdışıyken yalnızca "Kuyruk" görünür.' : (e.message || 'Yüklenemedi.')); }
+    finally { setYenileniyor(false); }
+  }, [seg, oturum, oturumGecersiz]);
+  useEffect(() => { setListe(null); yukle(); }, [yukle]);
+  const SEG = [['gecmis', 'Geçmiş'], ...(patron ? [['onay', 'Onay']] : []), ['kuyruk', bekleyenSayi > 0 ? `Kuyruk (${bekleyenSayi})` : 'Kuyruk']];
+  return (
+    <View style={t.sayfa}>
+      <View style={t.segmentKap}>{SEG.map(([k, ad]) => (<Pressable key={k} onPress={() => setSeg(k)} style={[t.segment, seg === k && t.segmentAktif]}><Text style={[t.segmentYazi, seg === k && { color: C.lacivert }]}>{ad}</Text></Pressable>))}</View>
+      {seg === 'kuyruk' ? <KuyrukEkrani {...kuyrukProps} /> : (
+        <FlatList data={liste || []} keyExtractor={(x) => String(x.id)} contentContainerStyle={{ paddingBottom: 24 }}
+          refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={yukle} tintColor={C.lacivert} />}
+          ListHeaderComponent={!!hata && <View style={t.hataKutu}><Text style={t.hataYazi}>{hata}</Text></View>}
+          ListEmptyComponent={!hata && liste !== null && !yenileniyor ? <View style={t.bos}><Text style={t.bosIkon}>{seg === 'onay' ? '✅' : '📭'}</Text><Text style={t.soluk}>{seg === 'onay' ? 'Onay bekleyen sipariş yok.' : 'Henüz sipariş yok.'}</Text></View> : null}
+          renderItem={({ item }) => (
+            <Pressable style={({ pressed }) => [t.kuyrukKart, pressed && { opacity: 0.7 }]} onPress={() => setSecili(item.id)}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={[t.musteriAd, { flex: 1 }]} numberOfLines={1}>{item.musteri}</Text>
+                <Text style={t.satirTutar}>{para(item.toplam)}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                <Text style={[t.soluk, { flex: 1 }]} numberOfLines={1}>{item.belge_no} · {kisaTarih(item.tarih)} · {item.kalem} kalem</Text>
+                <Text style={[t.durumEtiket, item.durum === 'onay_bekliyor' && { color: C.turuncu }, item.durum === 'iptal' && { color: C.kirmizi }]}>{SIP_DURUMA(item.durum)}</Text>
+              </View>
+              {!!item.risk_notu && item.durum === 'onay_bekliyor' && <Text style={t.uyariNot} numberOfLines={2}>⚠ {item.risk_notu}</Text>}
+            </Pressable>)} />)}
+      <SiparisDetay id={secili} oturum={oturum} kapat={() => setSecili(null)} oturumGecersiz={oturumGecersiz} onbellek={onbellek} tekrar={tekrar} degisti={yukle} />
+    </View>
+  );
+}
+
 function KuyrukEkrani({ kuyruk, gonder, gonderiyor, hataYeniden, temizle }) {
   const RENK = { bekliyor: [C.turuncu, '#ffedd5'], gonderildi: [C.yesil, '#dcfce7'], hata: [C.kirmizi, '#fee2e2'] };
   return (
-    <View style={t.sayfa}>
+    <View style={{ flex: 1 }}>
       <Pressable onPress={gonder} disabled={gonderiyor} style={[t.anaDugme, { marginTop: 0 }, gonderiyor && t.anaDugmeKapali]}><Text style={t.anaDugmeYazi}>{gonderiyor ? 'Gönderiliyor…' : 'Şimdi gönder'}</Text></Pressable>
       <FlatList data={[...kuyruk].reverse()} keyExtractor={(g) => g.istemci_anahtar} contentContainerStyle={{ paddingBottom: 28 }}
         ListEmptyComponent={<View style={t.bos}><Text style={t.bosIkon}>📭</Text><Text style={t.soluk}>Kuyruk boş.</Text></View>}
@@ -472,6 +633,7 @@ function Uygulama() {
   const [hazir, setHazir] = useState(false); const [oturum, setOturum] = useState(null);
   const [onbellek, setOnbellek] = useState({ musteriler: [], urunler: [], zaman: null });
   const [kuyruk, setKuyruk] = useState([]); const [sekme, setSekme] = useState(null);
+  const [taslak, setTaslak] = useState(null); const [ilkSegment, setIlkSegment] = useState(null); const [musteriSayfa, setMusteriSayfa] = useState(null);
   const [cevrimici, setCevrimici] = useState(true); const [gonderiyor, setGonderiyor] = useState(false); const [bilgi, setBilgi] = useState('');
   const oturumRef = useRef(null); oturumRef.current = oturum;
   const patron = !!(oturum && oturum.kullanici && oturum.kullanici.rol === 'patron');
@@ -516,7 +678,7 @@ function Uygulama() {
   const ad = (oturum.kullanici.ad_soyad || '').split(' ')[0];
   const tarihYazi = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
   const cikis = () => Alert.alert('Çıkış', bekleyen ? `${bekleyen} gönderilmemiş sipariş cihazda kalır.` : 'Çıkış yapılsın mı?', [{ text: 'Vazgeç' }, { text: 'Çıkış', onPress: async () => { try { await Api.cikis(oturum.sunucu, oturum.token); } catch (e) { /* çevrimdışıysa yerel çıkış */ } await oturumuKapat(); } }]);
-  const SEKMELER = [...(patron ? [['panel', '🏠', 'Panel']] : []), ['urunler', '📦', 'Ürünler'], ['yeni', '🛒', 'Sipariş'], ['kuyruk', '📤', 'Kuyruk']];
+  const SEKMELER = [...(patron ? [['panel', '🏠', 'Panel']] : []), ['urunler', '📦', 'Ürünler'], ['yeni', '🛒', 'Sipariş'], ['siparisler', '📋', 'Siparişler']];
   return (
     <View style={t.kok}>
       <StatusBar style="light" />
@@ -538,18 +700,21 @@ function Uygulama() {
       {!!bilgi && <Text style={t.bilgi}>{bilgi}</Text>}
       {onbellek.zaman === null && <Text style={t.bilgi}>Müşteri/ürün listesi henüz indirilmedi; internete bağlanın.</Text>}
       <View style={{ flex: 1 }}>
-        {aktifSekme === 'panel' && patron ? <PanelEkrani oturum={oturum} oturumGecersiz={gecersiz} />
+        {aktifSekme === 'panel' && patron ? <PanelEkrani oturum={oturum} oturumGecersiz={gecersiz} onayaGit={() => { setIlkSegment('onay'); setSekme('siparisler'); }} musteriAc={setMusteriSayfa} />
           : aktifSekme === 'urunler'
           ? <UrunlerEkrani onbellek={onbellek} sunucu={oturum.sunucu} yenile={esitle} yenileniyor={gonderiyor} />
           : aktifSekme === 'yeni'
-          ? <YeniSiparis onbellek={onbellek} kuyrukEkle={kuyrukEkle} sunucu={oturum.sunucu} />
-          : <KuyrukEkrani kuyruk={kuyruk} gonder={esitle} gonderiyor={gonderiyor} hataYeniden={(a) => guncelle(Q.hatayiYenidenKuyrugaAl(kuyruk, a)).then(esitle)} temizle={() => guncelle(Q.temizle(kuyruk))} />}
+          ? <YeniSiparis onbellek={onbellek} kuyrukEkle={kuyrukEkle} sunucu={oturum.sunucu} taslak={taslak} taslakKullanildi={() => setTaslak(null)} musteriAc={setMusteriSayfa} />
+          : <SiparislerEkrani oturum={oturum} oturumGecersiz={gecersiz} onbellek={onbellek} patron={patron} ilkSegment={ilkSegment} bekleyenSayi={bekleyen}
+              kuyrukProps={{ kuyruk, gonder: esitle, gonderiyor, hataYeniden: (a) => guncelle(Q.hatayiYenidenKuyrugaAl(kuyruk, a)).then(esitle), temizle: () => guncelle(Q.temizle(kuyruk)) }}
+              tekrar={(m, kalemler) => { setTaslak({ cari: m, kalemler }); setSekme('yeni'); }} />}
       </View>
+      <MusteriSayfasi musteri={musteriSayfa} oturum={oturum} kapat={() => setMusteriSayfa(null)} oturumGecersiz={gecersiz} />
       <View style={[t.tabKap, { paddingBottom: Math.max(kenar.bottom, 10) }]}>
         <View style={t.tabBar}>
           {SEKMELER.map(([k, ikon, ad2]) => (
-            <Pressable key={k} style={[t.tab, aktifSekme === k && t.tabAktif]} onPress={() => setSekme(k)}>
-              <View><Text style={t.tabIkon}>{ikon}</Text>{k === 'kuyruk' && bekleyen > 0 && <View style={t.rozet}><Text style={t.rozetYazi}>{bekleyen}</Text></View>}</View>
+            <Pressable key={k} style={[t.tab, aktifSekme === k && t.tabAktif]} onPress={() => { setIlkSegment(null); setSekme(k); }}>
+              <View><Text style={t.tabIkon}>{ikon}</Text>{k === 'siparisler' && bekleyen > 0 && <View style={t.rozet}><Text style={t.rozetYazi}>{bekleyen}</Text></View>}</View>
               <Text style={[t.tabYazi, aktifSekme === k && t.tabYaziAktif]}>{ad2}</Text>
             </Pressable>))}
           <Pressable style={t.tab} onPress={cikis}><Text style={t.tabIkon}>🚪</Text><Text style={t.tabYazi}>Çıkış</Text></Pressable>
@@ -648,6 +813,16 @@ const t = StyleSheet.create({
   bilgiIzgara: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14 }, bilgiKutu: { flexBasis: '47%', flexGrow: 1, backgroundColor: '#f1f4f8', borderRadius: 14, padding: 12 }, bilgiDeger: { fontSize: 16, fontWeight: '800', color: C.yazi, marginTop: 4 },
   iletisim: { flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' }, iletisimDugme: { backgroundColor: '#e0ecff', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 14 }, iletisimYazi: { fontWeight: '800', color: '#1d4ed8', fontSize: 13 },
   sonGuncelleme: { textAlign: 'center', color: '#64748b', fontSize: 12, marginTop: 8 },
+  tahsilatKutu: { backgroundColor: '#f1f4f8', borderRadius: 16, padding: 14, marginTop: 14 },
+  tutarGirdi: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 14, paddingVertical: 12, fontSize: 22, fontWeight: '800', color: C.yazi },
+  chipSatir: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  secChip: { backgroundColor: '#fff', borderRadius: 999, borderWidth: 1, borderColor: '#d5dbe3', paddingVertical: 8, paddingHorizontal: 14 }, secChipAktif: { backgroundColor: C.lacivert, borderColor: C.lacivert }, secChipYazi: { fontWeight: '700', color: C.yazi, fontSize: 13 },
+  notGirdi: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, color: C.yazi, marginTop: 10, minHeight: 48, textAlignVertical: 'top' },
+  notKutu: { backgroundColor: '#fffbeb', borderRadius: 12, padding: 12, marginTop: 10, gap: 4 }, notYazi: { color: '#92400e', fontSize: 14 },
+  toplamSatir: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#e2e8f0', alignItems: 'flex-end' }, toplamYazi: { fontSize: 22, fontWeight: '900', color: C.yazi },
+  ikincilDugme: { backgroundColor: '#e0ecff', borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 12 }, ikincilYazi: { color: '#1d4ed8', fontWeight: '800', fontSize: 15 },
+  tehlikeDugme: { borderRadius: 14, paddingVertical: 12, alignItems: 'center', marginTop: 10, borderWidth: 1, borderColor: '#fecaca' }, tehlikeYazi: { color: C.kirmizi, fontWeight: '700' },
+  segmentKap: { flexDirection: 'row', backgroundColor: '#e5eaf1', borderRadius: 14, padding: 4, marginBottom: 10 }, segment: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 11 }, segmentAktif: { backgroundColor: '#fff' }, segmentYazi: { fontWeight: '700', color: '#64748b', fontSize: 13 },
   // alt sekmeler
   tabKap: { backgroundColor: C.zemin, paddingHorizontal: 14, paddingTop: 8 },
   tabBar: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 24, padding: 6, shadowColor: '#0b1624', shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 14 },

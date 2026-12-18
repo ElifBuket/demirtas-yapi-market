@@ -33,6 +33,11 @@ final class Api
                 case 'GET /api/v1/panel': self::panel($kul); return;
                 case 'GET /api/v1/siparisler': self::siparisler($kul); return;
                 case 'POST /api/v1/siparisler': self::siparisGonder($kul); return;
+                case 'GET /api/v1/siparis': self::siparisDetay($kul); return;
+                case 'POST /api/v1/siparisler/onayla': self::siparisOnayla($kul); return;
+                case 'POST /api/v1/siparisler/iptal': self::siparisIptal($kul); return;
+                case 'GET /api/v1/musteri': self::musteri($kul); return;
+                case 'POST /api/v1/tahsilat': self::tahsilat($kul); return;
             }
             self::cikti(['hata' => 'Bulunamadı.'], 404);
         } catch (\Throwable $e) {
@@ -144,7 +149,7 @@ final class Api
             'alacak' => $d($o['alacak']), 'borc' => $d($o['borc']), 'portfoy_cek' => $d($o['portfoy_cek']),
             'kritik_stok' => (int)$o['kritik_stok'], 'onay_bekleyen' => (int)$o['onay_bekleyen'],
             'bugun_siparis' => (int)Db::value('SELECT COUNT(*) FROM siparisler WHERE tarih = ?', [$bugun]),
-            'en_borclular' => array_map(fn($b) => ['unvan' => $b['unvan'], 'bakiye' => Hesap::dec(Hesap::kurus((string)$b['bakiye']))], \App\Services\Rapor::enBorclular(5)),
+            'en_borclular' => array_map(fn($b) => ['id' => (int)$b['id'], 'unvan' => $b['unvan'], 'bakiye' => Hesap::dec(Hesap::kurus((string)$b['bakiye']))], \App\Services\Rapor::enBorclular(5)),
             'son_siparisler' => array_map(fn($s) => ['belge_no' => $s['belge_no'], 'tarih' => $s['tarih'], 'durum' => $s['durum'], 'toplam' => (string)$s['toplam'], 'musteri' => $s['unvan']], $son),
             'kritik_liste' => array_map(fn($u) => ['stok_kodu' => $u['stok_kodu'], 'ad' => $u['ad'], 'stok' => Birim::goster(Birim::fromDecimal((string)$u['stok'])), 'birim' => $u['temel_birim'], 'kritik' => Birim::goster(Birim::fromDecimal((string)$u['kritik_stok']))], $kritik),
             'onay_liste' => array_map(fn($x) => ['belge_no' => $x['belge_no'], 'tarih' => $x['tarih'], 'toplam' => (string)$x['toplam'], 'musteri' => $x['unvan']], $onay),
@@ -154,8 +159,115 @@ final class Api
 
     private static function siparisler(array $kul): void
     {
-        $r = Db::all('SELECT s.belge_no, s.tarih, s.durum, s.toplam, c.unvan FROM siparisler s JOIN cariler c ON c.id = s.cari_id WHERE s.olusturan_id = ? ORDER BY s.id DESC LIMIT 30', [$kul['id']]);
-        self::cikti(['siparisler' => array_map(fn($s) => ['belge_no' => $s['belge_no'], 'tarih' => $s['tarih'], 'durum' => $s['durum'], 'toplam' => (string)$s['toplam'], 'musteri' => $s['unvan']], $r)]);
+        // Satışçı yalnızca kendi oluşturduğu siparişleri görür; patron/muhasebe/depo hepsini (web ile aynı kural).
+        $w = []; $p = [];
+        if ($kul['rol'] === Roles::SATISCI) { $w[] = 's.olusturan_id = ?'; $p[] = $kul['id']; }
+        elseif (!Roles::can($kul['rol'], 'siparis.goruntule')) self::cikti(['hata' => 'Yetkiniz yok.'], 403);
+        $d = (string)($_GET['durum'] ?? '');
+        if ($d !== '') {
+            if (!in_array($d, ['onay_bekliyor', 'onayli', 'kismi_sevk', 'sevk_edildi', 'faturalandi', 'iptal'], true)) self::cikti(['hata' => 'Durum geçersiz.'], 422);
+            $w[] = 's.durum = ?'; $p[] = $d;
+        }
+        $r = Db::all('SELECT s.id, s.cari_id, s.belge_no, s.tarih, s.durum, s.toplam, s.risk_notu, c.unvan, (SELECT COUNT(*) FROM siparis_kalemleri k WHERE k.siparis_id = s.id) AS kalem FROM siparisler s JOIN cariler c ON c.id = s.cari_id'
+            . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY s.id DESC LIMIT 40', $p);
+        self::cikti(['siparisler' => array_map(fn($s) => ['id' => (int)$s['id'], 'cari_id' => (int)$s['cari_id'], 'belge_no' => $s['belge_no'], 'tarih' => $s['tarih'], 'durum' => $s['durum'], 'toplam' => (string)$s['toplam'], 'musteri' => $s['unvan'], 'kalem' => (int)$s['kalem'], 'risk_notu' => $s['risk_notu']], $r)]);
+    }
+
+    /** Sipariş: satışçı yalnızca kendi müşterisinin siparişine erişir. */
+    private static function siparisBul(int $id, array $kul): array
+    {
+        $s = Db::one('SELECT s.*, c.unvan, c.kod AS cari_kod, c.satisci_id FROM siparisler s JOIN cariler c ON c.id = s.cari_id WHERE s.id = ?', [$id]);
+        $k = self::satisciKisiti($kul);
+        if (!$s || ($k !== null && (int)$s['olusturan_id'] !== (int)$kul['id'] && (int)$s['satisci_id'] !== $k)) self::cikti(['hata' => 'Sipariş bulunamadı.'], 404);
+        return $s;
+    }
+
+    private static function siparisDetay(array $kul): void
+    {
+        if (!Roles::can($kul['rol'], 'siparis.goruntule')) self::cikti(['hata' => 'Yetkiniz yok.'], 403);
+        $s = self::siparisBul((int)($_GET['id'] ?? 0), $kul);
+        $kalemler = Db::all('SELECT k.urun_id, k.miktar, k.fiyat, k.iskonto_bp, k.kdv_orani, u.stok_kodu, u.ad, u.temel_birim FROM siparis_kalemleri k JOIN urunler u ON u.id = k.urun_id WHERE k.siparis_id = ? ORDER BY k.sira', [$s['id']]);
+        $acik = in_array($s['durum'], ['onay_bekliyor', 'onayli'], true);
+        self::cikti(['siparis' => [
+            'id' => (int)$s['id'], 'belge_no' => $s['belge_no'], 'tarih' => $s['tarih'], 'durum' => $s['durum'], 'cari_id' => (int)$s['cari_id'], 'musteri' => $s['unvan'],
+            'matrah' => (string)$s['matrah'], 'kdv' => (string)$s['kdv'], 'toplam' => (string)$s['toplam'], 'risk_notu' => $s['risk_notu'],
+            'not' => $s['aciklama'] ?? null, 'teslim_tarihi' => $s['teslim_tarihi'] ?? null,
+            'onaylanabilir' => $s['durum'] === 'onay_bekliyor' && $kul['rol'] === Roles::PATRON,
+            'iptal_edilebilir' => $acik && Roles::can($kul['rol'], 'siparis.olustur'),
+            'kalemler' => array_map(fn($k) => ['urun_id' => (int)$k['urun_id'], 'stok_kodu' => $k['stok_kodu'], 'ad' => $k['ad'], 'miktar' => Birim::goster(Birim::fromDecimal((string)$k['miktar'])), 'miktar_ham' => rtrim(rtrim((string)$k['miktar'], '0'), '.'), 'birim' => $k['temel_birim'], 'fiyat' => (string)$k['fiyat'], 'kdv' => (int)$k['kdv_orani']], $kalemler),
+        ]]);
+    }
+
+    private static function siparisOnayla(array $kul): void
+    {
+        if (!Roles::can($kul['rol'], 'siparis.onayla')) self::cikti(['hata' => 'Siparişi onaylama yetkiniz yok.'], 403);
+        $s = self::siparisBul((int)(self::govde()['id'] ?? 0), $kul);
+        try { Satis::siparisOnayla((int)$s['id'], $kul); }
+        catch (IsHatasi $e) { self::cikti(['hata' => $e->getMessage()], 422); }
+        self::cikti(['tamam' => true, 'belge_no' => $s['belge_no'], 'durum' => 'onayli']);
+    }
+
+    private static function siparisIptal(array $kul): void
+    {
+        if (!Roles::can($kul['rol'], 'siparis.olustur')) self::cikti(['hata' => 'Siparişi iptal etme yetkiniz yok.'], 403);
+        $s = self::siparisBul((int)(self::govde()['id'] ?? 0), $kul);
+        // Satışçı yalnızca kendi oluşturduğu siparişi iptal edebilir.
+        if ($kul['rol'] === Roles::SATISCI && (int)$s['olusturan_id'] !== (int)$kul['id']) self::cikti(['hata' => 'Yalnızca kendi siparişinizi iptal edebilirsiniz.'], 403);
+        try { Satis::siparisIptal((int)$s['id'], $kul); }
+        catch (IsHatasi $e) { self::cikti(['hata' => $e->getMessage()], 422); }
+        self::cikti(['tamam' => true, 'belge_no' => $s['belge_no'], 'durum' => 'iptal']);
+    }
+
+    // ---------- müşteri ekstresi ve tahsilat ----------
+    private static function musteriBul(int $id, array $kul): array
+    {
+        if (!Roles::can($kul['rol'], 'cari.goruntule')) self::cikti(['hata' => 'Yetkiniz yok.'], 403);
+        $c = Db::one("SELECT id, kod, unvan, telefon, il, durum, para_birimi FROM cariler WHERE id = ? AND tip = 'musteri'" . (($k = self::satisciKisiti($kul)) !== null ? ' AND satisci_id = ' . (int)$k : ''), [$id]);
+        if (!$c) self::cikti(['hata' => 'Müşteri bulunamadı veya size atanmamış.'], 404);
+        return $c;
+    }
+
+    private static function musteri(array $kul): void
+    {
+        $c = self::musteriBul((int)($_GET['id'] ?? 0), $kul);
+        $gun = max(7, min(365, (int)($_GET['gun'] ?? 90)));
+        $bit = date('Y-m-d'); $bas = date('Y-m-d', strtotime("-$gun day"));
+        $e = \App\Services\CariKart::ekstre((int)$c['id'], $bas, $bit);
+        $satirlar = array_reverse(array_map(fn($x) => ['tarih' => $x['tarih'], 'tur' => $x['tur'], 'aciklama' => $x['aciklama'], 'borc' => Hesap::dec($x['borc']), 'alacak' => Hesap::dec($x['alacak']), 'bakiye' => Hesap::dec($x['bakiye'])], $e['satirlar']));
+        $tahsilat = Roles::can($kul['rol'], 'tahsilat.gir');
+        $hesaplar = $tahsilat ? Db::all('SELECT id, ad, tur FROM kasa_hesaplari WHERE aktif = 1 ORDER BY ad') : [];
+        self::cikti([
+            'musteri' => ['id' => (int)$c['id'], 'kod' => $c['kod'], 'unvan' => $c['unvan'], 'telefon' => $c['telefon'], 'il' => $c['il'], 'durum' => $c['durum']],
+            'gun' => $gun, 'acilis' => Hesap::dec($e['acilis']), 'kapanis' => Hesap::dec($e['kapanis']), 'borc' => Hesap::dec($e['borc']), 'alacak' => Hesap::dec($e['alacak']),
+            'hareketler' => array_slice($satirlar, 0, 150),
+            'tahsilat_yetkisi' => $tahsilat,
+            'hesaplar' => array_map(fn($h) => ['id' => (int)$h['id'], 'ad' => $h['ad'], 'tur' => $h['tur']], $hesaplar),
+        ]);
+    }
+
+    private static function tahsilat(array $kul): void
+    {
+        if (!Roles::can($kul['rol'], 'tahsilat.gir')) self::cikti(['hata' => 'Tahsilat girme yetkiniz yok.'], 403);
+        $g = self::govde();
+        $c = self::musteriBul((int)($g['cari_id'] ?? 0), $kul);
+        $tutar = trim((string)($g['tutar'] ?? ''));
+        // API sözleşmesi: tutar nokta-ondalıklı metin ("1250.75"); en çok 2 ondalık.
+        if (!preg_match('/^\d{1,12}(\.\d{1,2})?$/', $tutar) || (float)$tutar <= 0) self::cikti(['hata' => 'Tutar geçersiz (örnek: 1250.75).'], 422);
+        $yontem = (string)($g['yontem'] ?? '');
+        // Çek/senet vade ve evrak no ister; mobilde yalnızca anında alınan yöntemler.
+        if (!in_array($yontem, ['nakit', 'havale', 'kredi_karti'], true)) self::cikti(['hata' => 'Mobilde yalnızca nakit, havale ve kredi kartı tahsilatı girilebilir.'], 422);
+        $anahtar = (string)($g['istemci_anahtar'] ?? '');
+        if (!preg_match('/^[0-9a-f]{32}$/', $anahtar)) self::cikti(['hata' => 'İstemci anahtarı geçersiz.'], 422);
+        try {
+            $hesap = \App\Services\Kasa::hesapSec($g['hesap_id'] ?? null);
+            $r = Satis::tahsilatGir((int)$c['id'], Hesap::kurus($tutar), $yontem, date('Y-m-d'), null, null, trim((string)($g['aciklama'] ?? '')) ?: 'Mobil tahsilat', $anahtar, $kul, $hesap);
+        } catch (IsHatasi $e) {
+            // Aynı anahtar tekrar gelirse (ağ kopması sonrası yeniden deneme) kaydı yinelemeden mevcut sonucu bildir.
+            $var = Db::one('SELECT belge_no, tutar FROM tahsilatlar WHERE kaynak_key = ?', ['tahsilat:' . $anahtar]);
+            if ($var) self::cikti(['tamam' => true, 'zaten_var' => true, 'belge_no' => $var['belge_no'], 'tutar' => (string)$var['tutar']]);
+            self::cikti(['hata' => $e->getMessage()], 422);
+        }
+        self::cikti(['tamam' => true, 'belge_no' => $r['belge_no'], 'mahsup' => Hesap::dec($r['mahsup']), 'avans' => Hesap::dec($r['avans']), 'bakiye' => Hesap::dec(Satis::bakiye((int)$c['id']))]);
     }
 
     // ---------- sipariş gönderimi (çevrimdışı kuyruktan) ----------
@@ -203,6 +315,7 @@ final class Api
             $tarih = self::tarih((string)($s['tarih'] ?? ''));
             $depo = (int)Db::value('SELECT MIN(id) FROM depolar');
             $y = Satis::siparisOlustur($cariId, $depo, $tarih, $satirlar, 0, $anahtar, $kul);
+            self::siparisEk((int)$y['id'], $s);
             $t = Db::value('SELECT toplam FROM siparisler WHERE id = ?', [$y['id']]);
             return $r('olustu', ['belge_no' => $y['belge_no'], 'siparis_durum' => $y['durum'], 'toplam' => (string)$t, 'mesaj' => $y['risk_notu']]);
         } catch (IsHatasi $e) {
@@ -214,6 +327,24 @@ final class Api
             error_log('[demirtas-api] sipariş: ' . $e->getMessage());
             return $r('hata', ['mesaj' => 'Sunucu hatası; daha sonra tekrar denenecek.', 'kalici' => false]);
         }
+    }
+
+    /** Sipariş notu ve teslim tarihi. Sütunlar migrations/2026-12-siparis-notu.sql ile gelir; henüz uygulanmadıysa sipariş yine kaydedilir, ek alanlar atlanır. */
+    private static function siparisEk(int $id, array $s): void
+    {
+        $not = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', (string)($s['not'] ?? '')) ?? '');
+        $teslim = (string)($s['teslim_tarihi'] ?? '');
+        if ($not === '' && $teslim === '') return;
+        try {
+            if (Db::value("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'siparisler' AND COLUMN_NAME IN ('aciklama','teslim_tarihi')") < 2) {
+                error_log('[demirtas-api] siparisler.aciklama/teslim_tarihi yok; migrations/2026-12-siparis-notu.sql uygulanmalı.');
+                return;
+            }
+            $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $teslim);
+            $teslimDb = ($d !== false && $d->format('Y-m-d') === $teslim) ? max($teslim, date('Y-m-d')) : null;
+            if ($teslimDb !== null && $teslimDb > date('Y-m-d', strtotime('+365 days'))) $teslimDb = null;
+            Db::run('UPDATE siparisler SET aciklama = ?, teslim_tarihi = ? WHERE id = ?', [$not === '' ? null : mb_substr($not, 0, 200), $teslimDb, $id]);
+        } catch (\Throwable $e) { error_log('[demirtas-api] sipariş notu: ' . $e->getMessage()); }
     }
 
     private static function mevcut(string $anahtar, array $kul): ?array

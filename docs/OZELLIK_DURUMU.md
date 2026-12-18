@@ -1,6 +1,6 @@
 # Özellik durumu: brif, "böyle bir sistemde olması beklenenler" ve bilinçli sınırlar
 
-Son güncelleme: 18.12.2026. Test: 839 birim/iş kuralı testi + 418 HTTP kontrolü (4 rol), hepsi geçiyor.
+Son güncelleme: 19.12.2026. Test: 839 birim/iş kuralı testi + 447 HTTP kontrolü (4 rol), hepsi geçiyor.
 
 ## A. Brifte istenen ve yapılanlar
 | Brif maddesi | Durum |
@@ -15,6 +15,7 @@ Son güncelleme: 18.12.2026. Test: 839 birim/iş kuralı testi + 418 HTTP kontro
 | e-Fatura XML | Yapıldı (UBL-TR, GİB XSD'ye karşı doğrulandı; imza/entegratör yok) |
 | Patron paneli: günlük satış **ve tahsilat**, vadesi geçen alacak, **ürün bazında kârlılık**, 30 gün nakit akışı | Yapıldı (tahsilat ve kârlılık sonradan eklendi) |
 | Mobil saha satış uygulaması (müşteri, bakiye/risk, sipariş, çevrimdışı kuyruk) | Yapıldı |
+| Mobil: patron paneli, fotoğraflı ürün kataloğu, barkod okutma, sipariş geçmişi/onay/iptal/tekrar, sipariş notu ve teslimat tarihi, müşteri ekstresi, mobil tahsilat | **Eklendi (v1.2)** |
 | Yapay zekâ asistanı (salt okunur) | Yapıldı (canlıda kural tabanlı mod) |
 | Rol/yetki, işlem kaydı, güvenlik | Yapıldı (argon2id, CSRF, kilitleme, hash zincirli denetim) |
 
@@ -47,7 +48,6 @@ Son güncelleme: 18.12.2026. Test: 839 birim/iş kuralı testi + 418 HTTP kontro
 - **Kârlılık tahmindir:** maliyet = ürün kartındaki güncel alış fiyatı (geçmiş alış fiyatı tutulmuyor).
 - **e-Fatura:** mali mühür, entegratör, GİB test ortamı, e-Arşiv yok.
 - **2FA yok (bilinçli):** kilitlenme riski ve ücretsiz hostingte kod gönderiminin güvenilmezliği nedeniyle eklenmedi.
-- **Mobilde kamera ile barkod okuma yok** (yeni APK derlemesi gerekir); web'de klavye uyumlu okuyucu çalışır.
 - **Depo ekleme/silme ekranı yok** (iki depo tanımlı).
 - **Canlı yayın için** (ücretli hosting, DB tetikleyicisi, yedekleme, FIRMA_* gerçek bilgileri, HTTPS zorlaması, mobil `usesCleartextTraffic` kapatma, parola rotasyonu): `DEPLOY.md`.
 

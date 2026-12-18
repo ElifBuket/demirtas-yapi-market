@@ -31,13 +31,14 @@ export function miktarGecerli(metin) {
 }
 
 /** Yeni kuyruk girdisi. Anahtar BURADA bir kez üretilir ve yeniden denemelerde asla değişmez. */
-export function girdiOlustur({ anahtar, cari, kalemler, tarih, simdi }) {
+export function girdiOlustur({ anahtar, cari, kalemler, tarih, simdi, not = '', teslim = '' }) {
   if (!anahtar) throw new Error('anahtar gerekli');
   if (!cari) throw new Error('müşteri gerekli');
   if (!kalemler || kalemler.length === 0) throw new Error('en az bir kalem gerekli');
   for (const k of kalemler) if (!miktarGecerli(k.miktar)) throw new Error('geçersiz miktar');
   return {
     istemci_anahtar: anahtar, cari_id: cari.id, cari_unvan: cari.unvan, tarih,
+    not: String(not || '').trim().slice(0, 200), teslim_tarihi: /^\d{4}-\d{2}-\d{2}$/.test(teslim || '') ? teslim : '',
     kalemler: kalemler.map((k) => ({ urun_id: k.urun_id, ad: k.ad, miktar: String(k.miktar).replace(',', '.'), birim: k.birim || '' })),
     durum: 'bekliyor', deneme: 0, olusturma: simdi, mesaj: null, belge_no: null,
   };
@@ -49,7 +50,7 @@ export function beklenenler(kuyruk) { return kuyruk.filter((g) => g.durum === 'b
 export function govdeHazirla(kuyruk, limit = 50) {
   return {
     siparisler: beklenenler(kuyruk).slice(0, limit).map((g) => ({
-      istemci_anahtar: g.istemci_anahtar, cari_id: g.cari_id, tarih: g.tarih,
+      istemci_anahtar: g.istemci_anahtar, cari_id: g.cari_id, tarih: g.tarih, not: g.not || '', teslim_tarihi: g.teslim_tarihi || '',
       kalemler: g.kalemler.map((k) => ({ urun_id: k.urun_id, miktar: k.miktar, birim: k.birim })),
     })),
   };
