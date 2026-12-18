@@ -131,7 +131,7 @@ final class SatinAlmaController
         $toplam = 0;
         foreach ($kalemler as $k) $toplam += Hesap::belge([['miktar' => Birim::fromDecimal((string)$k['miktar']), 'fiyat4' => Hesap::fiyatDb((string)$k['fiyat']), 'iskonto_bp' => 0, 'kdv' => (int)$k['kdv_orani']]])['toplam'];
         $hareketler = Db::all("SELECT tarih, aciklama, alacak FROM cari_hareketler WHERE cari_id = ? AND kaynak_key LIKE 'sas:%' AND aciklama LIKE ? ORDER BY id", [$s['tedarikci_id'], 'Mal kabul ' . $s['belge_no'] . '%']);
-        View::render('satin_alma/goster', ['baslik' => $s['belge_no'], 's' => $s, 'kalemler' => $kalemler, 'toplam' => $toplam, 'hareketler' => $hareketler,
+        View::render('satin_alma/goster', ['baslik' => $s['belge_no'], 's' => $s, 'kalemler' => $kalemler, 'toplam' => $toplam, 'hareketler' => $hareketler, 'eslesme' => \App\Services\TedarikciFatura::eslestir((int)$s['id']),
             'depolar' => Db::all('SELECT id, ad FROM depolar ORDER BY id'), 'anahtar' => bin2hex(random_bytes(16))]);
     }
 

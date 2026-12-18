@@ -27,6 +27,11 @@ final class Rapor
         $r['aylik_tahsilat'] = self::k(Db::value("SELECT COALESCE(SUM(tutar),0) FROM tahsilatlar WHERE tarih LIKE ? AND durum <> 'karsiliksiz'", [$ay . '-%']));
         $r['alacak'] = self::k(Db::value("SELECT COALESCE(SUM(b),0) FROM (SELECT SUM(h.borc)-SUM(h.alacak) AS b FROM cari_hareketler h JOIN cariler c ON c.id = h.cari_id WHERE c.tip='musteri' AND c.para_birimi='TRY' GROUP BY h.cari_id HAVING b > 0) t"));
         $r['alacak_eur'] = self::k(Db::value("SELECT COALESCE(SUM(b),0) FROM (SELECT SUM(h.borc)-SUM(h.alacak) AS b FROM cari_hareketler h JOIN cariler c ON c.id = h.cari_id WHERE c.tip='musteri' AND c.para_birimi='EUR' GROUP BY h.cari_id HAVING b > 0) t"));
+        // EUR bakiyelerin TL karşılığı: yalnızca sistemde kayıtlı son kurla (TCMB ya da elle girilen) hesaplanır; kur yoksa TL karşılığı verilmez.
+        $kurEur = Kur::son('EUR', $bugun);
+        $r['eur_kur'] = $kurEur;
+        $r['alacak_eur_tl'] = $kurEur ? Kur::tlKarsiligi($r['alacak_eur'], $kurEur['kur4']) : null;
+        $r['alacak_genel_tl'] = $kurEur ? $r['alacak'] + $r['alacak_eur_tl'] : null;
         $r['avans'] = -self::k(Db::value("SELECT COALESCE(SUM(b),0) FROM (SELECT SUM(h.borc)-SUM(h.alacak) AS b FROM cari_hareketler h JOIN cariler c ON c.id = h.cari_id WHERE c.tip='musteri' AND c.para_birimi='TRY' GROUP BY h.cari_id HAVING b < 0) t"));
         // Tedarikçiye borcumuz (tedarikçi hesabında alacak > borç)
         $r['borc'] = self::k(Db::value("SELECT COALESCE(SUM(-b),0) FROM (SELECT SUM(h.borc)-SUM(h.alacak) AS b FROM cari_hareketler h JOIN cariler c ON c.id = h.cari_id WHERE c.tip='tedarikci' AND c.para_birimi='TRY' GROUP BY h.cari_id HAVING b < 0) t"));
@@ -102,8 +107,8 @@ final class Rapor
 
     /**
      * 30 günlük BEKLENEN tahsilat akışı: açık faturaların vade günü + portföydeki çek/senet vadeleri.
-     * Vadesi geçmiş açık faturalar "gecikmiş" olarak ayrı tutulur (gerçekleşme tarihi belirsiz). Ödemeler (çıkış) modellenmez:
-     * tedarikçi borçlarının vade bilgisi yoktur.
+     * Vadesi geçmiş açık faturalar "gecikmiş" olarak ayrı tutulur (gerçekleşme tarihi belirsiz). Ödemeler (çıkış) bu akışta modellenmez;
+     * tedarikçi ödeme vadeleri TedarikciFatura::vadeOzeti ile ayrıca gösterilir.
      * @return array{gunler:list<array{tarih:string,fatura:int,cek:int,toplam:int}>, gecikmis:int, toplam_giris:int, ufuk_disi:int}
      */
     public static function nakitAkisi(string $bugun, int $gun = 30): array

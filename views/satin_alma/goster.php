@@ -42,6 +42,21 @@ use App\Services\{Birim, SatinAlma};
   <tbody><?php foreach ($hareketler as $h): ?><tr><td><?= e(date('d.m.Y', strtotime($h['tarih']))) ?></td><td><?= e($h['aciklama']) ?></td><td class="sayi"><?= e(tl($h['alacak'])) ?></td></tr><?php endforeach; ?></tbody></table></div>
 <?php endif; ?>
 
+<h2>Fatura eşleştirmesi (sipariş – mal kabul – fatura)</h2>
+<div class="tablo-kap"><table class="cetvel dar"><tbody>
+  <tr><th scope="row">Sipariş tutarı (KDV dahil)</th><td class="sayi"><?= e(\App\Services\Hesap::goster($eslesme['siparis'])) ?></td></tr>
+  <tr><th scope="row">Kabul edilen mal tutarı</th><td class="sayi"><?= e(\App\Services\Hesap::goster($eslesme['kabul'])) ?></td></tr>
+  <tr><th scope="row">Faturalanan tutar</th><td class="sayi"><?= e(\App\Services\Hesap::goster($eslesme['fatura'])) ?></td></tr>
+  <tr><th scope="row">Fark (fatura − kabul)</th><td class="sayi"><?= e(\App\Services\Hesap::goster($eslesme['fark'])) ?></td></tr>
+  <tr><th scope="row">Durum</th><td class="sayi"><?= e(\App\Services\TedarikciFatura::DURUM_YAZI[$eslesme['durum']]) ?></td></tr>
+</tbody></table></div>
+<?php if ($eslesme['faturalar']): ?>
+<div class="tablo-kap"><table class="cetvel dar"><thead><tr><th>Fatura no</th><th>Tarih</th><th>Vade</th><th class="sayi">Tutar</th></tr></thead><tbody>
+<?php foreach ($eslesme['faturalar'] as $tf): ?><tr><td class="kod"><?= e($tf['belge_no']) ?></td><td><?= e(date('d.m.Y', strtotime($tf['tarih']))) ?></td><td><?= e(date('d.m.Y', strtotime($tf['vade_tarihi']))) ?></td><td class="sayi"><?= e(\App\Services\Hesap::goster($tf['toplam'])) ?></td></tr><?php endforeach; ?>
+</tbody></table></div>
+<?php endif; ?>
+<?php if ($s['durum'] !== 'iptal' && can('tahsilat.gir')): ?><p class="aksiyonlar"><a class="ikincil kucuk" href="<?= e(url('/tedarikci-faturalari/yeni?siparis=' . (int)$s['id'])) ?>">+ Tedarikçi faturası gir</a></p><?php endif; ?>
+
 <?php if (can('satinalma.yonet') && in_array($s['durum'], ['acik', 'kismi'], true)): ?>
 <div class="aksiyonlar">
   <?php if ($s['durum'] === 'acik'): ?>

@@ -1,6 +1,6 @@
 # Özellik durumu: brif, "böyle bir sistemde olması beklenenler" ve bilinçli sınırlar
 
-Son güncelleme: 18.12.2026. Test: 735 birim/iş kuralı testi + 351 HTTP kontrolü (4 rol), hepsi geçiyor.
+Son güncelleme: 18.12.2026. Test: 784 birim/iş kuralı testi + 370 HTTP kontrolü (4 rol), hepsi geçiyor.
 
 ## A. Brifte istenen ve yapılanlar
 | Brif maddesi | Durum |
@@ -41,9 +41,9 @@ Son güncelleme: 18.12.2026. Test: 735 birim/iş kuralı testi + 351 HTTP kontro
 | Yazdır/onay düğmeleri (güvenlik başlığı CSP satır içi kodu engellediği için önceden çalışmıyordu) | **Düzeltildi** |
 | Sayı girişinde Türkçe biçim: `10.000` = on bin | **Düzeltildi** (önceden 10 TL okunuyordu) |
 
-## C. Yapılmadı / sınırları (dürüst liste)
-- **Satış iadesi var (kısmi/tam, stok + cari + avans), ancak e-İade belgesi (UBL iade XML'i) üretilmez.** Mahsuplu fatura iptal edilirse mahsup geri alınır, tutar müşterinin avansına döner.
-- **Tedarikçi faturası eşleştirme yok:** sipariş ve mal kabul var, tedarikçinin kestiği fatura ayrıca işlenmez.
+## C. Kapsam ve teknik notlar
+- **Satış iadesi (kısmi/tam, stok + cari + avans) ve e-İade UBL-TR XML'i (tip IADE, BillingReference) var; resmî şemaya karşı doğrulanır, imza/gönderim entegratör aşamasıdır.** Mahsuplu fatura iptal edilirse mahsup geri alınır, tutar müşterinin avansına döner.
+- **Tedarikçi faturası girişi, siparişle eşleştirme ve ödeme vadesi var;** EUR bakiyelerin TL karşılığı son kayıtlı kurla gösterilir; KDV %0 desteklenir.
 - **Kârlılık tahmindir:** maliyet = ürün kartındaki güncel alış fiyatı (geçmiş alış fiyatı tutulmuyor).
 - **e-Fatura:** mali mühür, entegratör, GİB test ortamı, e-Arşiv yok.
 - **Mobilde kamera ile barkod okuma yok** (yeni APK derlemesi gerekir); web'de klavye uyumlu okuyucu çalışır.

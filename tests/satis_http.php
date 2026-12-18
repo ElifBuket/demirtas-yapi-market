@@ -36,7 +36,7 @@ final class Ist {
 }
 function anahtarAl(Ist $i, string $yol): string { preg_match('/name="anahtar" value="([0-9a-f]{32})"/', $i->istek('GET', $yol)['govde'], $m); return $m[1] ?? ''; }
 
-foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
+foreach (['tedarikci_faturalari', 'satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
 $satisciKart = (int)Db::value("SELECT satisci_id FROM kullanicilar WHERE kullanici_adi = 'satisci'");
 $baskaKart = (int)Db::value('SELECT id FROM satiscilar WHERE id <> ? LIMIT 1', [$satisciKart]);
 $cari = Db::insert("INSERT INTO cariler (kod, unvan, tip, risk_limiti, satisci_id) VALUES ('T1','Test Müşteri A.Ş.','musteri','1000.00',?)", [$satisciKart]);
@@ -146,6 +146,15 @@ ok('iade listesi iadeyi gösterir', $il['kod'] === 200 && str_contains($il['govd
 ok('iade listesi arama ve tarih filtresi', str_contains($P->istek('GET', '/iadeler?q=IAD-' . date('Y'))['govde'], 'IAD-') && str_contains($P->istek('GET', '/iadeler?q=zzyokzz')['govde'], 'bulunamadı') && str_contains($P->istek('GET', '/iadeler?bas=2099-01-01')['govde'], 'bulunamadı'));
 ok('iade listesi: muhasebe 200, depo 403', $M->istek('GET', '/iadeler')['kod'] === 200 && $D->istek('GET', '/iadeler')['kod'] === 403);
 ok('iade listesi: satışçı 403 (fatura yetkisi yok), geçersiz tarih çökmez', $S->istek('GET', '/iadeler')['kod'] === 403 && $P->istek('GET', "/iadeler?bas=abc&bit=%27")['kod'] === 200);
+$iadeId = (int)Db::value('SELECT id FROM satis_iadeleri ORDER BY id LIMIT 1');
+$iadeCari = (int)Db::value('SELECT cari_id FROM satis_iadeleri WHERE id = ?', [$iadeId]);
+$eskiCari = Db::one('SELECT vkn, vkn_gecerli, il FROM cariler WHERE id = ?', [$iadeCari]);
+Db::run("UPDATE cariler SET vkn = '1234567890', vkn_gecerli = 1, il = 'Sivas' WHERE id = ?", [$iadeCari]);
+$ix = $P->istek('GET', "/iadeler/xml?id=$iadeId");
+ok('e-İade XML iner (200, IADE tipi, BillingReference)', $ix['kod'] === 200 && str_contains($ix['govde'], '<cbc:InvoiceTypeCode>IADE</cbc:InvoiceTypeCode>') && str_contains($ix['govde'], 'BillingReference'), 'kod=' . $ix['kod']);
+ok('e-İade XML: muhasebe 200, depo 403, olmayan iade 404', $M->istek('GET', "/iadeler/xml?id=$iadeId")['kod'] === 200 && $D->istek('GET', "/iadeler/xml?id=$iadeId")['kod'] === 403 && $P->istek('GET', '/iadeler/xml?id=99999999')['kod'] === 404);
+ok('iade listesinde XML bağlantısı', str_contains($P->istek('GET', '/iadeler')['govde'], '/iadeler/xml?id=' . $iadeId));
+Db::run('UPDATE cariler SET vkn = ?, vkn_gecerli = ?, il = ? WHERE id = ?', [$eskiCari['vkn'], $eskiCari['vkn_gecerli'], $eskiCari['il'], $iadeCari]);
 
 // 5b) e-Fatura XML indirme
 ok('VKN yokken XML üretilmez (yönlendirme + hata)', $M->istek('GET', "/faturalar/xml?id=$fid")['kod'] === 303);

@@ -274,6 +274,21 @@ final class SatisController
         exit;
     }
 
+    public static function iadeXml(): void
+    {
+        $id = (int)($_GET['id'] ?? 0);
+        $i = Db::one('SELECT i.id, i.belge_no, i.fatura_id, c.satisci_id FROM satis_iadeleri i JOIN cariler c ON c.id = i.cari_id WHERE i.id = ?', [$id]);
+        if (!$i || (($k = Auth::satisciKisiti()) !== null && (int)$i['satisci_id'] !== $k)) throw new HttpException(404);
+        try { $xml = \App\Services\EFatura::iadeUret($id); }
+        catch (IsHatasi $e) { flash_koy('hata', 'e-İade XML üretilemedi: ' . $e->getMessage()); Http::redirect('/faturalar/goster?id=' . (int)$i['fatura_id']); }
+        \App\Core\Audit::log('indir', 'satis_iadeleri', (string)$id, null, null, 'e-İade XML indirildi: ' . $i['belge_no'], Auth::user());
+        header('Content-Type: application/xml; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . \App\Services\EFatura::gibNo($i['belge_no']) . '.xml"');
+        header('X-Content-Type-Options: nosniff');
+        echo $xml;
+        exit;
+    }
+
     // ================= Tahsilat =================
     public static function tahsilatlar(): void
     {

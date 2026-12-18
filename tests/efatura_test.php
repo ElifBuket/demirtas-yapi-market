@@ -8,7 +8,7 @@ use App\Services\{EFatura, Hesap, IsHatasi, Satis};
 if (!str_ends_with(Config::env('DB_NAME', 'demirtas'), '_test')) { fwrite(STDERR, "Yalnızca *_test.\n"); exit(2); }
 $pass = 0; $fail = 0;
 function esit(string $ad, mixed $a, mixed $b): void { global $pass, $fail; if ($a === $b) { $pass++; return; } $fail++; echo "BAŞARISIZ: $ad [" . var_export($a, true) . ' != ' . var_export($b, true) . "]\n"; }
-foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
+foreach (['tedarikci_faturalari', 'satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
 
 // Saf fonksiyonlar
 esit('GİB no', EFatura::gibNo('FTR-2026-000001'), 'FTR2026000000001');
@@ -112,6 +112,39 @@ esit('EUR fatura engellenir', count($e) === 1 && str_contains($e[0], 'TRY'), tru
 $f4 = fat($ok, [['urun_id' => $u4, 'miktar' => 1000, 'fiyat4' => 100000, 'iskonto_bp' => 0]], 0);
 esit('tanımsız birim engellenir', str_contains(implode(' ', EFatura::eksikler($f4)), 'çuval'), true);
 try { EFatura::uret($f4); esit('uret hata fırlatır', true, false); } catch (IsHatasi) { esit('uret hata fırlatır', true, true); }
+// %0 KDV: istisna sebep kodu yazılır ve XML GİB şemasına uyar
+$u5 = Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani) VALUES ('E-5','KDV Sıfır','T','adet',0)");
+Db::run("INSERT INTO stok_hareketleri (urun_id, depo_id, tarih, tur, miktar) VALUES (?,1,'2026-01-01','acilis',1000)", [$u5]);
+$f0 = fat($ok, [['urun_id' => $u5, 'miktar' => 2000, 'fiyat4' => 50000, 'iskonto_bp' => 0], ['urun_id' => $u3, 'miktar' => 1000, 'fiyat4' => 100000, 'iskonto_bp' => 0]], 0);
+$x0 = EFatura::uret($f0); $d0 = new DOMDocument(); esit('%0 XML iyi biçimli', $d0->loadXML($x0), true);
+if (isset($xsd) && is_file($xsd)) { libxml_use_internal_errors(true); esit('%0 XML GİB XSD ile geçerli', $d0->schemaValidate($xsd), true); libxml_clear_errors(); }
+$cbc = 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2';
+$ist = $d0->getElementsByTagNameNS($cbc, 'TaxExemptionReasonCode');
+esit('%0 için istisna kodu 351 (grup + satır)', $ist->length, 2);
+esit('istisna kodu değeri', $ist->item(0)->textContent, '351');
+// e-İade: kısmi + tam iade XML'i (BillingReference, IADE tipi, toplamlar iadeyle birebir, XSD)
+$fk0 = Db::all('SELECT id, urun_id, miktar FROM fatura_kalemleri WHERE fatura_id = ? ORDER BY sira', [$f0]);
+$anh = fn() => bin2hex(random_bytes(16));
+$iad1 = \App\Services\Iade::olustur($f0, 1, [(int)$fk0[0]['id'] => 1000, (int)$fk0[1]['id'] => 400], 'Kısmi iade denemesi', '2026-06-11', $anh(), $kul);
+$xi = EFatura::iadeUret($iad1['id']); $di = new DOMDocument(); esit('e-İade XML iyi biçimli', $di->loadXML($xi), true);
+if (isset($xsd) && is_file($xsd)) { libxml_use_internal_errors(true); $ok1 = $di->schemaValidate($xsd); if (!$ok1) foreach (libxml_get_errors() as $er) fwrite(STDERR, 'XSD: ' . trim($er->message) . "\n"); libxml_clear_errors(); esit('e-İade XML GİB XSD ile geçerli', $ok1, true); }
+$xpi = new DOMXPath($di);
+foreach (['inv' => 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2', 'cac' => 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2', 'cbc' => 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2'] as $pf => $ns) $xpi->registerNamespace($pf, $ns);
+$vi = fn(string $q) => trim((string)$xpi->evaluate("string($q)"));
+$ir = Db::one('SELECT * FROM satis_iadeleri WHERE id = ?', [$iad1['id']]);
+esit('tip IADE', $vi('/inv:Invoice/cbc:InvoiceTypeCode'), 'IADE');
+esit('iade numarası GİB biçimi', $vi('/inv:Invoice/cbc:ID'), EFatura::gibNo($ir['belge_no']));
+esit('BillingReference orijinal fatura', $vi('/inv:Invoice/cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID'), EFatura::gibNo((string)Db::value('SELECT belge_no FROM faturalar WHERE id = ?', [$f0])));
+esit('iade satır sayısı', (int)$xpi->evaluate('count(/inv:Invoice/cac:InvoiceLine)'), 2);
+esit('iade toplamı başlıkla aynı', $vi('/inv:Invoice/cac:LegalMonetaryTotal/cbc:PayableAmount'), Hesap::dec(Hesap::kurus((string)$ir['toplam'])));
+esit('iade KDV toplamı başlıkla aynı', $vi('/inv:Invoice/cac:TaxTotal/cbc:TaxAmount'), Hesap::dec(Hesap::kurus((string)$ir['kdv'])));
+esit('iade UUID kararlı', EFatura::iadeUret($iad1['id']) === $xi, true);
+$rest = []; foreach (\App\Services\Iade::kalanlar($f0) as $kid => $m) if ($m > 0) $rest[$kid] = $m;
+$iad2 = \App\Services\Iade::olustur($f0, 1, $rest, 'Kalan tam iade', '2026-06-12', $anh(), $kul);
+$xi2 = EFatura::iadeUret($iad2['id']); $di2 = new DOMDocument(); $di2->loadXML($xi2);
+if (isset($xsd) && is_file($xsd)) { libxml_use_internal_errors(true); esit('tam iade XML GİB XSD ile geçerli', $di2->schemaValidate($xsd), true); libxml_clear_errors(); }
+$t0 = Hesap::kurus((string)Db::value('SELECT toplam FROM faturalar WHERE id = ?', [$f0]));
+esit('iyi iade toplamları = fatura toplamı', Hesap::kurus((string)Db::value('SELECT SUM(toplam) FROM satis_iadeleri WHERE fatura_id = ?', [$f0])), $t0);
 // Bütünlük: başlık bozulursa üretme
 Db::run("UPDATE faturalar SET kdv = kdv + 0.01 WHERE id = ?", [$fid]);
 try { EFatura::uret($fid); esit('bozuk toplam reddi', true, false); } catch (IsHatasi $e2) { esit('bozuk toplam reddi', str_contains($e2->getMessage(), 'tutmuyor'), true); }

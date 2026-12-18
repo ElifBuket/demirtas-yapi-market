@@ -59,6 +59,12 @@ $b = Hesap::belge([s(1000, 100000, 10000, 20)]);
 esit('%100 iskonto → 0', $b['toplam'], 0);
 // KDV oranı hatalı
 try { Hesap::belge([s(1000, 100, 0, 18)]); esit('18 reddi', true, false); } catch (InvalidArgumentException) { esit('KDV 18 reddedilir', true, true); }
+// KDV %0: KDV tutarı 0, toplam = matrah; karışık belgede yalnızca diğer gruplar KDV üretir
+$b = Hesap::belge([s(2000, 123456, 0, 0)]);
+esit('%0 KDV tutarı 0', $b['kdv'], 0); esit('%0 toplam = matrah', $b['toplam'], $b['matrah']);
+$b = Hesap::belge([s(1000, 1000000, 0, 0), s(1000, 1000000, 0, 20)]);
+esit('karışık %0 + %20: KDV yalnız %20 grubundan', $b['kdv'], 2000); esit('karışık toplam', $b['toplam'], 22000);
+esit('%0 grubu ayrı raporlanır', $b['kdv_gruplari'][0]['kdv'], 0);
 // Rastgele tutarlılık (1000 belge): toplam = matrah+kdv, matrah = ara-genel, dağıtım tam
 mt_srand(42);
 $kotu = 0;

@@ -14,7 +14,7 @@ if (str_starts_with(\App\Core\Http::path(), '/api/')) { \App\Api\Api::calistir()
 
 use App\Controllers\SatinAlmaController;
 use App\Controllers\SatisciController;
-use App\Controllers\{AuthController, CariController, DenetimController, AsistanController, PanelController, RaporController, SatisController, StokController, UrunController, KullaniciController, ProfilController, KasaController};
+use App\Controllers\{AuthController, CariController, DenetimController, AsistanController, PanelController, RaporController, SatisController, StokController, UrunController, KullaniciController, ProfilController, KasaController, TedarikciFaturaController};
 use App\Core\Router;
 
 $r = new Router();
@@ -53,6 +53,9 @@ $r->get('/stok/csv', [StokController::class, 'csv'], 'stok.goruntule');
 $r->get('/stok/hareket', [StokController::class, 'hareket'], 'stok.goruntule');
 $r->get('/mal-kabul', [SatinAlmaController::class, 'malKabul'], 'stok.duzenle');
 $r->get('/satin-alma', [SatinAlmaController::class, 'liste'], 'satinalma.goruntule');
+$r->get('/tedarikci-faturalari', [TedarikciFaturaController::class, 'liste'], 'satinalma.goruntule');
+$r->get('/tedarikci-faturalari/yeni', [TedarikciFaturaController::class, 'yeniForm'], 'tahsilat.gir');
+$r->post('/tedarikci-faturalari/yeni', [TedarikciFaturaController::class, 'yeni'], 'tahsilat.gir');
 $r->get('/satin-alma/yeni', [SatinAlmaController::class, 'yeniForm'], 'satinalma.yonet');
 $r->post('/satin-alma/yeni', [SatinAlmaController::class, 'yeni'], 'satinalma.yonet');
 $r->get('/satin-alma/goster', [SatinAlmaController::class, 'goster'], 'satinalma.goruntule');
@@ -85,6 +88,7 @@ $r->post('/kasa/yeni', [KasaController::class, 'yeni'], 'siparis.onayla');
 $r->get('/kasa/virman', [KasaController::class, 'virmanForm'], 'tahsilat.gir');
 $r->post('/kasa/virman', [KasaController::class, 'virman'], 'tahsilat.gir');
 $r->get('/iadeler', [SatisController::class, 'iadeler'], 'fatura.goruntule');
+$r->get('/iadeler/xml', [SatisController::class, 'iadeXml'], 'fatura.goruntule');
 $r->get('/faturalar/goster', [SatisController::class, 'faturaGoster'], 'fatura.goruntule');
 $r->get('/faturalar/xml', [SatisController::class, 'faturaXml'], 'fatura.goruntule');
 $r->post('/faturalar/iade', [SatisController::class, 'faturaIade'], 'siparis.onayla');

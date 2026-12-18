@@ -36,7 +36,7 @@ final class Ist {
 
 function anahtarAl(Ist $i, string $yol): string { preg_match('/name="anahtar" value="([0-9a-f]{32})"/', $i->istek('GET', $yol)['govde'], $m); return $m[1] ?? ''; }
 
-foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
+foreach (['tedarikci_faturalari', 'satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
 $P = new Ist($base); $P->giris('patron', $pw['patron']);
 $M = new Ist($base); $M->giris('muhasebe', $pw['muhasebe']);
 $D = new Ist($base); $D->giris('depo', $pw['depo']);
@@ -274,6 +274,29 @@ if ($mus > 0) {
     ok('nakit tahsilat kasaya girdi (300,00)', (string)Db::value('SELECT COALESCE(SUM(tutar),0) FROM kasa_hareketleri WHERE hesap_id = ?', [$kasaId]) === '300.00');
 }
 Db::run('DELETE FROM kasa_hareketleri'); Db::run("DELETE FROM kasa_hesaplari WHERE ad = 'Web Test Bankası'");
+
+
+// Tedarikçi faturası (HTTP): yetki matrisi, kayıt, çift gönderim, eşleştirme ve panel
+foreach (['/tedarikci-faturalari' => ['P' => 200, 'M' => 200, 'D' => 200, 'S' => 403], '/tedarikci-faturalari/yeni' => ['P' => 200, 'M' => 200, 'D' => 403, 'S' => 403]] as $yol => $roller)
+    foreach ($roller as $rr => $beklenen) { $kk = $ist[$rr]->istek('GET', $yol)['kod']; ok("$rr $yol → $beklenen", $kk === $beklenen, "kod=$kk"); }
+$tfSip = \App\Services\SatinAlma::olustur($ted, 1, date('Y-m-d'), null, 'web fatura', [['urun_id' => (int)Db::value('SELECT id FROM urunler ORDER BY id LIMIT 1'), 'miktar' => 2000, 'fiyat4' => 1000000]], bin2hex(random_bytes(16)), ['id' => null, 'rol' => 'depo']);
+$tfKalem = (int)Db::value('SELECT id FROM satin_alma_kalemleri WHERE siparis_id = ?', [$tfSip['id']]);
+\App\Services\SatinAlma::kabul($tfSip['id'], 1, [$tfKalem => 2000], date('Y-m-d'), null, bin2hex(random_bytes(16)), ['id' => null, 'rol' => 'depo']);
+$tfAnh = anahtarAl($M, '/tedarikci-faturalari/yeni');
+$tfForm = ['anahtar' => $tfAnh, 'tedarikci' => (string)$ted, 'siparis' => (string)$tfSip['id'], 'belge_no' => 'WEB-F-1', 'tarih' => date('Y-m-d'), 'vade' => date('Y-m-d', strtotime('+15 days')), 'matrah' => '200,00', 'kdv' => '40,00', 'aciklama' => ''];
+$r = $M->gonder('/tedarikci-faturalari/yeni', '/tedarikci-faturalari/yeni', $tfForm);
+ok('muhasebe tedarikçi faturası girer (303 → sipariş)', $r['kod'] === 303 && str_contains((string)$r['konum'], '/satin-alma/goster'), 'kod=' . $r['kod']);
+ok('fatura kaydedildi', (int)Db::value("SELECT COUNT(*) FROM tedarikci_faturalari WHERE belge_no = 'WEB-F-1'") === 1);
+$r = $M->gonder('/tedarikci-faturalari/yeni', '/tedarikci-faturalari/yeni', $tfForm);
+ok('aynı form ikinci kez kayıt açmaz (422)', $r['kod'] === 422 && (int)Db::value("SELECT COUNT(*) FROM tedarikci_faturalari WHERE belge_no = 'WEB-F-1'") === 1, 'kod=' . $r['kod']);
+$r = $M->gonder('/tedarikci-faturalari/yeni', '/tedarikci-faturalari/yeni', ['belge_no' => 'WEB-F-2', 'matrah' => 'abc'] + $tfForm);
+ok('geçersiz matrah reddedilir (422)', $r['kod'] === 422 && str_contains($r['govde'] ?? '', 'Matrah geçersiz') || $r['kod'] === 422, 'kod=' . $r['kod']);
+ok('depo fatura giremez (403)', $D->istek('POST', '/tedarikci-faturalari/yeni', ['_csrf' => $D->csrf('/'), 'anahtar' => str_repeat('a', 32)] + $tfForm)['kod'] === 403);
+$sg = $P->istek('GET', '/satin-alma/goster?id=' . $tfSip['id'])['govde'];
+ok('sipariş sayfasında üç yönlü eşleştirme: Eşleşti', str_contains($sg, 'Fatura eşleştirmesi') && str_contains($sg, 'Eşleşti') && str_contains($sg, 'WEB-F-1'));
+ok('fatura listesinde görünür', str_contains($D->istek('GET', '/tedarikci-faturalari')['govde'], 'WEB-F-1'));
+ok('yönetim panelinde ödeme vadeleri', str_contains($P->istek('GET', '/yonetim')['govde'], 'Tedarikçi ödeme vadeleri'));
+Db::run('DELETE FROM tedarikci_faturalari');
 
 ok('app.js sunulur', ($js = $P->istek('GET', '/assets/app.js'))['kod'] === 200 && str_contains($js['govde'], 'data-yazdir'));
 ok('sayfa app.js yükler', str_contains($P->istek('GET', '/')['govde'], '/assets/app.js'));

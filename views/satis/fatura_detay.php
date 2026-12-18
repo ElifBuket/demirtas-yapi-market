@@ -33,8 +33,8 @@
 
 <?php if ($iadeler): ?>
 <h2>Satış iadeleri</h2>
-<div class="tablo-kap"><table class="cetvel dar"><thead><tr><th>İade no</th><th>Tarih</th><th>Neden</th><th class="sayi">Tutar</th></tr></thead><tbody>
-<?php foreach ($iadeler as $i): ?><tr><td class="kod"><?= e($i['belge_no']) ?></td><td><?= e(date('d.m.Y', strtotime($i['tarih']))) ?></td><td><?= e($i['neden']) ?></td><td class="sayi"><?= e(tl($i['toplam'])) ?></td></tr><?php endforeach; ?>
+<div class="tablo-kap"><table class="cetvel dar"><thead><tr><th>İade no</th><th>Tarih</th><th>Neden</th><th class="sayi">Tutar</th><th>e-İade</th></tr></thead><tbody>
+<?php foreach ($iadeler as $i): ?><tr><td class="kod"><?= e($i['belge_no']) ?></td><td><?= e(date('d.m.Y', strtotime($i['tarih']))) ?></td><td><?= e($i['neden']) ?></td><td class="sayi"><?= e(tl($i['toplam'])) ?></td><td><a href="<?= e(url('/iadeler/xml?id=' . (int)$i['id'])) ?>">XML indir</a></td></tr><?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?>
 <?php $iadeAcik = array_sum($iade_kalan) > 0; if (empty($iptal) && can('siparis.onayla') && $iadeAcik): ?>

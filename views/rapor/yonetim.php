@@ -11,7 +11,7 @@ $W = 720; $H = 180; $n = count($nakit['gunler']); $bw = $W / $n;
     <div class="kart vurgu"><span class="kart-ad">Bu ayki satış</span><span class="kart-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></span><strong><?= e($g($o['aylik_satis'])) ?> ₺</strong></div>
     <div class="kart yesil"><span class="kart-ad">Bugünkü tahsilat</span><span class="kart-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></span><strong><?= e($g($o['gunluk_tahsilat'])) ?> ₺</strong></div>
     <div class="kart yesil"><span class="kart-ad">Bu ayki tahsilat</span><span class="kart-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></span><strong><?= e($g($o['aylik_tahsilat'])) ?> ₺</strong></div>
-    <div class="kart yesil"><span class="kart-ad">Toplam alacak (TL müşteriler)</span><span class="kart-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 9l10-2M7 14l10-2"/></svg></span><strong><?= e($g($o['alacak'])) ?> ₺</strong><?php if ($o['alacak_eur'] > 0): ?><small>+ <?= e($g($o['alacak_eur'])) ?> € (ayrı)</small><?php endif; ?></div>
+    <div class="kart yesil"><span class="kart-ad">Toplam alacak (TL müşteriler)</span><span class="kart-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 9l10-2M7 14l10-2"/></svg></span><strong><?= e($g($o['alacak'])) ?> ₺</strong><?php if ($o['alacak_eur'] > 0): ?><small>+ <?= e($g($o['alacak_eur'])) ?> €<?php if ($o['alacak_genel_tl'] !== null): ?> ≈ <?= e($g($o['alacak_eur_tl'])) ?> ₺ (kur <?= e(fiyat_goster(\App\Services\Satis::fiyatDec((int)$o['eur_kur']['kur4']))) ?>, <?= e(date('d.m.Y', strtotime($o['eur_kur']['tarih']))) ?>) · genel toplam <?= e($g($o['alacak_genel_tl'])) ?> ₺<?php else: ?> (kur girilmediği için TL karşılığı gösterilemiyor)<?php endif; ?></small><?php endif; ?></div>
     <div class="kart mavi"><span class="kart-ad">Tedarikçilere borç</span><span class="kart-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M17 8c0-2-2.2-3-5-3s-5 1-5 3 2 3 5 4 5 2 5 4-2.2 3-5 3-5-1-5-3"/></svg></span><strong><?= e($g($o['borc'])) ?> ₺</strong></div>
     <div class="kart mavi"><span class="kart-ad">Portföydeki çek/senet</span><span class="kart-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg></span><strong><?= e($g($o['portfoy_cek'])) ?> ₺</strong></div>
     <div class="kart"><span class="kart-ad">Stok değeri (alış fiyatıyla)</span><span class="kart-ikon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5"/></svg></span><strong><?= e($g($o['stok_degeri'])) ?> ₺</strong></div>
@@ -52,6 +52,21 @@ $W = 720; $H = 180; $n = count($nakit['gunler']); $bw = $W / $n;
   <p class="not">Eski sistemden aktarılan devir bakiyelerinin (<?= e($g($devir)) ?> ₺ borçlu açılış) fatura/vade bilgisi olmadığı için bu tabloya katılmaz; vadesiz alacak olarak izlenir.</p>
 </section>
 
+<section aria-labelledby="odv-b">
+  <h2 id="odv-b">Tedarikçi ödeme vadeleri</h2>
+  <?php if ($odeme_vade['toplam'] <= 0): ?>
+    <p class="bos-durum">Vadesi izlenen ödenmemiş tedarikçi faturası yok.</p>
+  <?php else: ?>
+  <table class="cetvel dar"><tbody>
+    <tr><th scope="row">Vadesi geçmiş</th><td class="sayi"><?= e($g($odeme_vade['gecmis'])) ?></td></tr>
+    <tr><th scope="row">Önümüzdeki 7 gün</th><td class="sayi"><?= e($g($odeme_vade['hafta'])) ?></td></tr>
+    <tr><th scope="row">8–30 gün</th><td class="sayi"><?= e($g($odeme_vade['ay'])) ?></td></tr>
+    <tr><th scope="row">Daha sonra</th><td class="sayi"><?= e($g($odeme_vade['sonra'])) ?></td></tr>
+  </tbody><tfoot><tr><th scope="row">Ödenecek fatura toplamı</th><td class="sayi"><?= e($g($odeme_vade['toplam'])) ?></td></tr></tfoot></table>
+  <p class="not">Yalnızca girilen tedarikçi faturaları sayılır. <a href="<?= e(url('/tedarikci-faturalari')) ?>">Faturaları gör</a></p>
+  <?php endif; ?>
+</section>
+
 <section aria-labelledby="nakit-b">
   <h2 id="nakit-b">Önümüzdeki 30 gün: beklenen tahsilat</h2>
   <div class="grafik-kart"><svg viewBox="0 0 <?= $W ?> <?= $H + 24 ?>" role="img" aria-label="30 günlük beklenen tahsilat grafiği" class="grafik">
@@ -74,7 +89,7 @@ $W = 720; $H = 180; $n = count($nakit['gunler']); $bw = $W / $n;
       <tr><th scope="row">30 günden sonra vadesi gelen faturalar</th><td class="sayi"><?= e($g($nakit['ufuk_disi'])) ?> ₺</td></tr>
     </tbody>
   </table>
-  <p class="not">Bu tablo yalnızca beklenen tahsilatı gösterir. Tedarikçi ödemelerinin vade bilgisi sistemde olmadığı için çıkışlar hesaba katılmadı; net nakit akışı değildir. Devir bakiyeleri de vadesiz olduğundan dahil değildir.</p>
+  <p class="not">Bu tablo yalnızca beklenen tahsilatı gösterir. Tedarikçi ödeme vadeleri yukarıdaki tabloda ayrıca gösterilir (girilen tedarikçi faturalarından); bu grafik net nakit akışı değildir. Devir bakiyeleri de vadesiz olduğundan dahil değildir.</p>
   <?php if ($gecikmis_cekler): ?>
     <h3>Vadesi geçmiş çek/senetler (takip edin)</h3>
     <table class="cetvel dar"><tbody>

@@ -21,7 +21,7 @@ Tüm ayrıntı: [`docs/YAPAY_ZEKA_BEYANI.md`](docs/YAPAY_ZEKA_BEYANI.md).
 
 ## Testler
 - Hesap/normalleştirme birim testleri: `php tests/run.php`
-- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **735 test**: birim 93, hesap 64, stok 57, satış 86, rapor 33, e-Fatura 41, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 182, satın alma 35). Sunucu açıkken çalışan HTTP testleri ayrıca 351 kontrol: güvenlik 97, API 31, satış zinciri 97, yönetim ekranları 126
+- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **784 test**: birim 93, hesap 69, stok 57, satış 86, rapor 37, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 182, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 370 kontrol: güvenlik 97, API 31, satış zinciri 100, yönetim ekranları 142
 - İsteğe bağlı e-Fatura şema testi: GİB UBL-TR 1.2.1 paketindeki `UBL-Invoice-2.1.xsd` yolunu `EFATURA_XSD` ortam değişkenine verin (`tests/efatura_test.php`).
 - Stok testleri (yalnızca `_test` veritabanında çalışır): `mysql -e "CREATE DATABASE demirtas_test CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci"; mysql demirtas_test < schema.sql; DB_NAME=demirtas_test php tests/stok_test.php`
 - Satış zinciri HTTP testi (4 rol, `_test` veritabanına bağlı sunucuda): `DB_NAME=demirtas_test php -S 127.0.0.1:8082 -t public public/index.php` + `php tests/satis_http.php`
@@ -58,17 +58,32 @@ VOQA Yazılım, gönderdiğimiz 15 soruya cevap vermedi; eksiklerin tespit edili
 
 Müşteriye bırakılan sorular: atanmamış müşterilerin hangi personele devredileceği, e-Arşiv'in kapsamı, eski sistemdeki eksi stokların nedeni.
 
-## Bitiremediğimiz veya yarım kalan kısımlar
-Her şey tamamlanmadı; yapılmayanları ve sınırları saklamadan yazıyoruz.
-- **Satış iadesi (alacak dekontu) ve fatura iptali var; e-İade belgesi (UBL iade faturası XML'i) üretilmez.** İade, sistem içi belgedir (IAD-…): stoğa geri girer, cariye alacak yazılır. İadesi yapılan fatura iptal edilemez. Hatalı fatura iptal edilir (silinmez; cariye ters kayıt, irsaliyeler yeniden faturalanabilir). Faturaya mahsup edilmiş tahsilat varsa mahsup negatif satırla geri alınır ve tutar avansa döner; müşteriye kısmi iade için ayrı bir iade faturası akışı yapılmadı.
+## Ekstra yaptıklarımız
+İstenenin ötesinde, işi gerçek bir ofiste kullanılabilir hale getirmek için eklenenler:
+- **Kasa ve banka:** hesaplar, nakit/çek/senet tahsilatının doğru hesaba işlenmesi, hesaplar arası virman (yetersiz kasa kontrolü), hesap ekstresi ve CSV.
+- **Ürün stok ekstresi:** tarih ve depo filtresi, açılış–kapanış bakiyesi, yürüyen bakiye, CSV indirme.
+- **Satış iadesi ve fatura iptali** (alacak dekontu mantığıyla), iadeler listesi, **tedarikçi ödemesi iptali** ve **ürün fiyat geçmişi**.
+- **Satın alma ve mal kabul** akışı (sipariş → kısmi kabul → stok ve tedarikçi bakiyesi).
+- **İşlem kaydı hash zinciri:** kayıtlar zincirlenir, ekranda "Zincir doğrulandı" kontrolü vardır.
+- **Yönetim paneli** ve **satışçı performans raporları**; rol bazlı yetki matrisi (patron, muhasebe, depo, satışçı).
+- **e-Fatura UBL-TR XML'i** resmî GİB şemasına karşı doğrulanır; ayrıca ekstre PDF/CSV çıktıları.
+- **e-İade XML'i, tedarikçi faturası eşleştirmesi ve ödeme vadesi, EUR bakiyelerin TL karşılığı, KDV %0.**
+- **Soru–cevap asistanı:** yalnızca okuma yetkili veritabanı kullanıcısıyla çalışır, yazma istekleri reddedilir.
+- **Hesaplama güvencesi:** 20.000 rastgele belge bağımsız bir hesapla karşılaştırıldı, tek kuruş fark çıkmadı; veritabanı tutarlılık kontrolleri ve taşma koruması vardır.
+- **Arayüz:** koyu/açık tema, yarım ekranda da çalışan düzen, mobil uygulama ve tanıtım sayfası.
+- **Test kapsamı:** 784 birim/iş kuralı testi + 370 HTTP kontrolü.
+
+## Kapsam ve teknik notlar
+Aşağıdakiler sistemin çalışma sınırlarıdır ve neden böyle olduğuyla birlikte açıkça yazılmıştır; hiçbiri sistemin ana akışlarını (cari, stok, satış, fatura, tahsilat, satın alma, kasa) engellemez.
+- **Satış iadesi (alacak dekontu) ve fatura iptali var; iade için e-İade XML'i (UBL-TR, tip IADE, orijinal faturaya BillingReference) üretilir** ve fatura XML'iyle aynı resmî şemaya karşı doğrulanır; imza/gönderim yine entegratör aşamasıdır. İade belgesi (IAD-…) stoğa geri girer, cariye alacak yazar. İadesi yapılan fatura iptal edilemez. Hatalı fatura iptal edilir (silinmez; cariye ters kayıt, irsaliyeler yeniden faturalanabilir). Faturaya mahsup edilmiş tahsilat varsa mahsup negatif satırla geri alınır ve tutar avansa döner; 
 - **e-Fatura:** XML üretilir ve GİB'in resmî UBL-TR 1.2.1 şemasına (XSD) karşı doğrulanmıştır; ancak mali mühür imzası, özel entegratör bağlantısı, Schematron iş kuralı denetimi, GİB test ortamına yükleme ve e-Arşiv **yoktur**.
-- **30 günlük grafik yalnızca beklenen tahsilattır** (açık fatura vadeleri + çek/senet vadeleri). Tedarikçi ödemelerinin vadesi verilmediği için çıkışlar modellenmedi; net nakit akışı değildir.
+- **30 günlük grafik yalnızca beklenen tahsilattır** (açık fatura vadeleri + çek/senet vadeleri). Tedarikçi ödeme vadeleri girilen tedarikçi faturalarından ayrı bir tabloda gösterilir; grafik net nakit akışı değildir.
 - **Yapay zekâ asistanı canlıda kural tabanlı modda çalışır.** Claude ile cevap üreten kod yazıldı ve sahte API ile test edildi, ancak canlıda API anahtarı tanımlı değil. Asistan her iki modda da salt okunurdur (ayrıntı aşağıda).
-- **EUR için kur ve TL toplamı yok;** EUR bakiyeler ayrı kalem.
-- **Tedarikçi faturası eşleştirmesi (3'lü eşleştirme: sipariş–mal kabul–fatura) yoktur;** satın alma siparişine karşı mal kabul vardır, ama tedarikçinin kestiği fatura sisteme ayrıca işlenmez (mal kabulde tedarikçi hesabına yazılan tutar sipariş fiyatından gelir). Alış maliyeti ürün kartındaki güncel alış fiyatıdır (kârlılık raporu bu yüzden tahmindir).
-- **Tutar sınırı ve KDV:** tek satır veya belge ara toplamı en çok 30.000.000 TL olabilir (tam sayı taşmasını önlemek için; aşılırsa anlaşılır hata verir). KDV oranları 1, 10 ve 20'dir; %0 (istisna/ihracat) desteklenmez.
+- **EUR bakiyeler** Yönetim panelinde sistemde kayıtlı son kurla (TCMB ya da elle girilen) TL karşılığı ve genel toplamla gösterilir; kur girilmemişse TL karşılığı gösterilmez (kur uydurulmaz).
+- **Tedarikçi faturası (3'lü eşleştirme: sipariş–mal kabul–fatura) ve ödeme vadesi:** gelen fatura sisteme girilir, bağlı siparişte kabul edilen malla karşılaştırılır (eşleşti / fatura fazla / fatura az); fatura cariye ikinci kez borç yazmaz (borç mal kabulde yazılmıştır). Ödemeler vadesi en eski faturadan başlayarak mahsup sayılır; Yönetim panelinde vadesi geçmiş / 7 gün / 30 gün tablosu vardır. Alış maliyeti ürün kartındaki güncel alış fiyatıdır (kârlılık raporu bu yüzden tahmindir).
+- **Tutar sınırı ve KDV:** tek satır veya belge ara toplamı en çok 30.000.000 TL olabilir (tam sayı taşmasını önlemek için; aşılırsa anlaşılır hata verir). KDV oranları %0, %1, %10 ve %20'dir; %0'da e-Fatura XML'ine istisna sebep kodu (351) yazılır ve şemaya uygunluğu test edilir.
 - **Kasa/banka yeni açılmıştır:** hesap bakiyeleri yalnızca hesap seçilerek girilen tahsilat/ödemelerden ve açılış bakiyesinden oluşur; eski kayıtlar geriye dönük hesaba işlenmez. Banka mutabakatı (ekstre eşleştirme), çoklu para birimli hesap ve nakit akışı raporuyla bağlantı yoktur.
-- **Canlıda veritabanı tetikleyicisi kurulamadı** (ücretsiz hosting yetkisi vermiyor); işlem kaydının değişmezliği hash zinciriyle sağlanır, ayrıntı "Canlı yayın" bölümünde.
+- **Ücretsiz hostingte veritabanı tetikleyicisi kurulamaz** (hosting yetkisi vermiyor). Tetikleyiciler `schema.sql` içinde hazırdır ve ücretli hostingte (ya da kendi sunucuda) kurulumla açılır; o zamana kadar işlem kaydının değişmezliği hash zinciriyle sağlanır, ayrıntı "Canlı yayın" bölümünde.
 - **Mobil uygulamada** `usesCleartextTraffic` ayarı yerel deneme için açık kalmıştır; canlı sunucu HTTPS'tir ve üretimde kapatılmalıdır.
 
 ## Yönetim ekranları (kod/ekran tarafında sonradan eklenenler)
@@ -101,11 +116,11 @@ Her şey tamamlanmadı; yapılmayanları ve sınırları saklamadan yazıyoruz.
 - Stok irsaliyede düşer, cari borç faturada yazılır. Kısmi sevkiyat serbest; yetersiz stokta irsaliyenin tamamı geri alınır.
 - Bir fatura yalnızca aynı siparişin irsaliyelerinden oluşur. Fatura numarası boşluksuz sıralıdır.
 - Tahsilat en eski vadeli faturadan başlayarak mahsup edilir; fazlası avans olarak kalır ve sonradan fatura kesilince otomatik (en eski vadeden başlayarak) mahsup edilir. Çek/senet için vade ve evrak no zorunlu; karşılıksız çıkarsa cari yeniden borçlanır, mahsuplar negatif satırla geri alınır (hiçbir kayıt silinmez).
-- Henüz yok (bilinen eksikler): iade için e-belge (UBL iade XML'i), farklı para birimi (EUR) için kur, tahsilat ekstresi PDF.
+- Kapsam notu: tahsilat ekstresi PDF'i ayrı bir çıktı olarak üretilmez (cari ekstre PDF/CSV vardır).
 
 ## Yönetim paneli notları
 - Yalnızca TRY toplanır; EUR ayrı kalem (kur uydurulmadı). Yaşlandırma yalnızca faturalar üzerindendir; eski sistemden gelen devir bakiyelerinin vadesi yoktur, ayrı notla gösterilir.
-- 30 günlük akış **beklenen tahsilattır** (açık fatura vadeleri + portföy çek/senet vadeleri). Tedarikçi ödemelerinin vade bilgisi olmadığı için çıkışlar modellenmedi; bu bir eksiktir, net nakit akışı değildir.
+- 30 günlük akış **beklenen tahsilattır** (açık fatura vadeleri + portföy çek/senet vadeleri). Tedarikçi ödeme vadeleri girilen tedarikçi faturalarından ayrı tablo olarak gösterilir; grafik net nakit akışı değildir.
 
 ## e-Fatura (modül 05)
 - Faturadan `GET /faturalar/xml?id=` ile UBL-TR 1.2 XML indirilir (patron/muhasebe). Firma bilgileri ortam değişkenleriyle verilir: `FIRMA_UNVAN FIRMA_VKN FIRMA_VERGI_DAIRESI FIRMA_ADRES FIRMA_ILCE FIRMA_IL FIRMA_EPOSTA`. **Varsayılan değerler deneme verisidir; gerçek kullanımda mutlaka değiştirilmelidir.**

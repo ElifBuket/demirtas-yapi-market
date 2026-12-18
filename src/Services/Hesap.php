@@ -15,7 +15,7 @@ namespace App\Services;
  */
 final class Hesap
 {
-    public const KDV_ORANLARI = [1, 10, 20];
+    public const KDV_ORANLARI = [0, 1, 10, 20];
     /** Tek satır / belge ara toplamı üst sınırı (kuruş): 30.000.000 TL. Daha büyüğünde tam sayı taşması olur. */
     public const BELGE_ENFAZLA = 3_000_000_000;
 

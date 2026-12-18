@@ -685,3 +685,4 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 .cetvel .satir-form input { min-width: 9rem; height: 2.2rem; }
 @media (max-width: 760px) { .cetvel .satir-form { flex-wrap: wrap; } }
 .cetvel .satir-form button { white-space: nowrap; }
+.tablo-kap + .tablo-kap { margin-top: 12px; }

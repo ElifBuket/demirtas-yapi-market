@@ -192,7 +192,7 @@ final class EFatura
         foreach ($grupBilgi as $oran => $g) {
             $this->ekle($tt, $this->ekle($this->el('cac:TaxSubtotal'),
                 $this->tutar('cbc:TaxableAmount', $g['matrah'], $cur), $this->tutar('cbc:TaxAmount', $g['kdv'], $cur), $this->el('cbc:Percent', (string)$oran),
-                $this->ekle($this->el('cac:TaxCategory'), $this->ekle($this->el('cac:TaxScheme'), $this->el('cbc:Name', 'KDV'), $this->el('cbc:TaxTypeCode', '0015')))));
+                $this->vergiKategorisi($oran)));
         }
         $this->ekle($root, $tt);
         $this->ekle($root, $this->ekle($this->el('cac:LegalMonetaryTotal'),
@@ -213,12 +213,139 @@ final class EFatura
             $oran = (int)$k['kdv_orani'];
             $this->ekle($satir, $this->ekle($this->el('cac:TaxTotal'), $this->tutar('cbc:TaxAmount', $satirKdv[$i], $cur),
                 $this->ekle($this->el('cac:TaxSubtotal'), $this->tutar('cbc:TaxableAmount', $matrah[$i], $cur), $this->tutar('cbc:TaxAmount', $satirKdv[$i], $cur), $this->el('cbc:Percent', (string)$oran),
-                    $this->ekle($this->el('cac:TaxCategory'), $this->ekle($this->el('cac:TaxScheme'), $this->el('cbc:Name', 'KDV'), $this->el('cbc:TaxTypeCode', '0015'))))));
+                    $this->vergiKategorisi($oran))));
             $this->ekle($satir, $this->ekle($this->el('cac:Item'), $this->el('cbc:Name', $k['ad']), $this->ekle($this->el('cac:SellersItemIdentification'), $this->el('cbc:ID', $k['stok_kodu']))));
             $this->ekle($satir, $this->ekle($this->el('cac:Price'), $this->el('cbc:PriceAmount', self::fiyatMetni((string)$k['fiyat']), ['currencyID' => $cur])));
             $this->ekle($root, $satir);
         }
         return $this->d->saveXML();
+    }
+
+
+    // ---------- e-İade (UBL-TR IADE faturası) ----------
+    /** İade XML'i üretmeden önce engelleyici eksikler (aynı müşteri/firma/birim kontrolleri + fatura iptal durumu). */
+    public static function iadeEksikler(int $iadeId): array
+    {
+        $i = Db::one('SELECT fatura_id FROM satis_iadeleri WHERE id = ?', [$iadeId]);
+        if (!$i) return ['İade bulunamadı.'];
+        $e = self::eksikler((int)$i['fatura_id']);
+        return array_map(fn($m) => str_replace('Bu fatura iptal edilmiş; XML üretilmez.', 'Bağlı fatura iptal edilmiş; iade XML\'i üretilmez.', $m), $e);
+    }
+
+    public static function iadeUret(int $iadeId): string
+    {
+        $e = self::iadeEksikler($iadeId);
+        if ($e) throw new IsHatasi(implode(' ', $e));
+        return (new self())->iadeOlustur($iadeId);
+    }
+
+    private function iadeOlustur(int $iadeId): string
+    {
+        $i = Db::one('SELECT * FROM satis_iadeleri WHERE id = ?', [$iadeId]);
+        $f = Db::one('SELECT f.*, c.unvan, c.vkn, c.vergi_dairesi, c.il, c.ilce, c.eposta FROM faturalar f JOIN cariler c ON c.id = f.cari_id WHERE f.id = ?', [$i['fatura_id']]);
+        $kal = Db::all('SELECT ik.*, fk.fiyat, fk.sira, u.stok_kodu, u.ad, u.temel_birim FROM satis_iade_kalemleri ik JOIN fatura_kalemleri fk ON fk.id = ik.fatura_kalem_id JOIN urunler u ON u.id = ik.urun_id WHERE ik.iade_id = ? ORDER BY fk.sira', [$iadeId]);
+        $firma = self::firma();
+        $cur = 'TRY';
+        $matrah = array_map(fn($k) => Hesap::kurus((string)$k['matrah']), $kal);
+        $gruplar = [];
+        foreach ($kal as $n => $k) $gruplar[(int)$k['kdv_orani']][] = $n;
+        ksort($gruplar);
+        $grupBilgi = []; $satirKdv = [];
+        foreach ($gruplar as $oran => $idxler) {
+            $gm = array_sum(array_map(fn($n) => $matrah[$n], $idxler));
+            $grupBilgi[$oran] = ['matrah' => $gm, 'kdv' => Hesap::bolRound($gm * $oran, 100)];
+        }
+        // Başlıktaki KDV ile grup KDV'leri arasındaki yuvarlama farkı (tam iadede başlık faturayla eşitlenir) en büyük gruba verilir.
+        $matrahToplam = array_sum($matrah); $baslikKdv = Hesap::kurus((string)$i['kdv']);
+        if ($matrahToplam !== Hesap::kurus((string)$i['matrah']) || $matrahToplam + $baslikKdv !== Hesap::kurus((string)$i['toplam'])) {
+            throw new IsHatasi('İade satırları ile başlık toplamları tutmuyor; XML üretilmedi (veri bütünlüğü hatası).');
+        }
+        $fark = $baslikKdv - array_sum(array_column($grupBilgi, 'kdv'));
+        if ($fark !== 0) {
+            $en = array_keys($grupBilgi); usort($en, fn($a, $b) => $grupBilgi[$b]['matrah'] <=> $grupBilgi[$a]['matrah']);
+            if (abs($fark) > 5 || $grupBilgi[$en[0]]['kdv'] + $fark < 0) throw new IsHatasi('İade KDV toplamı grup toplamlarıyla uyuşmuyor; XML üretilmedi.');
+            $grupBilgi[$en[0]]['kdv'] += $fark;
+        }
+        foreach ($gruplar as $oran => $idxler) {
+            foreach (self::kdvDagit(array_map(fn($n) => $matrah[$n], $idxler), $grupBilgi[$oran]['kdv']) as $j => $v) $satirKdv[$idxler[$j]] = $v;
+        }
+        $kdvToplam = $baslikKdv;
+
+        $this->d = new \DOMDocument('1.0', 'UTF-8');
+        $this->d->formatOutput = true;
+        $root = $this->d->createElementNS(self::NS['inv'], 'Invoice');
+        foreach (['cac', 'cbc', 'ext', 'ds', 'xsi'] as $p) $root->setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:' . $p, self::NS[$p]);
+        $root->setAttributeNS(self::NS['xsi'], 'xsi:schemaLocation', 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2 UBL-Invoice-2.1.xsd');
+        $this->d->appendChild($root);
+        $this->ekle($root, $this->ekle($this->el('ext:UBLExtensions'), $this->ekle($this->el('ext:UBLExtension'), $this->ekle($this->el('ext:ExtensionContent'), $this->d->createElementNS('urn:harc:imza-yeri', 'harc:imza-yeri')))));
+        $this->ekle($root,
+            $this->el('cbc:UBLVersionID', '2.1'), $this->el('cbc:CustomizationID', 'TR1.2'), $this->el('cbc:ProfileID', 'TICARIFATURA'),
+            $this->el('cbc:ID', self::gibNo($i['belge_no'])), $this->el('cbc:CopyIndicator', 'false'), $this->el('cbc:UUID', self::uuidUret('iade:' . $i['id'] . ':' . $i['belge_no'])),
+            $this->el('cbc:IssueDate', $i['tarih']), $this->el('cbc:IssueTime', substr((string)$i['olusturma'], 11, 8) ?: '00:00:00'),
+            $this->el('cbc:InvoiceTypeCode', 'IADE'),
+            $this->el('cbc:Note', 'İade nedeni: ' . $i['neden']),
+            $this->el('cbc:Note', 'Yalnızca ' . self::yaziyla($matrahToplam + $kdvToplam) . ' (' . Hesap::goster($matrahToplam + $kdvToplam) . ' TL)'),
+            $this->el('cbc:DocumentCurrencyCode', $cur), $this->el('cbc:LineCountNumeric', (string)count($kal)));
+        // İade, hangi faturaya karşı kesildiğini BillingReference ile gösterir (GİB zorunlu alanı).
+        $this->ekle($root, $this->ekle($this->el('cac:BillingReference'), $this->ekle($this->el('cac:InvoiceDocumentReference'), $this->el('cbc:ID', self::gibNo($f['belge_no'])), $this->el('cbc:IssueDate', $f['tarih']))));
+        $this->ekle($root, $this->ekle($this->el('cac:Signature'),
+            $this->el('cbc:ID', $firma['vkn'], ['schemeID' => 'VKN_TCKN']),
+            $this->ekle($this->el('cac:SignatoryParty'),
+                $this->ekle($this->el('cac:PartyIdentification'), $this->el('cbc:ID', $firma['vkn'], ['schemeID' => 'VKN'])),
+                $this->ekle($this->el('cac:PostalAddress'), $this->el('cbc:CitySubdivisionName', $firma['ilce']), $this->el('cbc:CityName', $firma['il']), $this->ekle($this->el('cac:Country'), $this->el('cbc:Name', 'Türkiye')))),
+            $this->ekle($this->el('cac:DigitalSignatureAttachment'), $this->ekle($this->el('cac:ExternalReference'), $this->el('cbc:URI', '#Signature')))));
+        $this->ekle($root, $this->ekle($this->el('cac:AccountingSupplierParty'), $this->taraf($firma['unvan'], $firma['vkn'], $firma['vergi_dairesi'], $firma['adres'], $firma['ilce'], $firma['il'], $firma['eposta'] ?: null, false)));
+        $this->ekle($root, $this->ekle($this->el('cac:AccountingCustomerParty'), $this->taraf($f['unvan'], (string)$f['vkn'], (string)($f['vergi_dairesi'] ?: ''), '', (string)($f['ilce'] ?: ''), (string)$f['il'], $f['eposta'] ?: null, strlen((string)$f['vkn']) === 11)));
+
+        $tt = $this->el('cac:TaxTotal');
+        $this->ekle($tt, $this->tutar('cbc:TaxAmount', $kdvToplam, $cur));
+        foreach ($grupBilgi as $oran => $g) {
+            $this->ekle($tt, $this->ekle($this->el('cac:TaxSubtotal'),
+                $this->tutar('cbc:TaxableAmount', $g['matrah'], $cur), $this->tutar('cbc:TaxAmount', $g['kdv'], $cur), $this->el('cbc:Percent', (string)$oran),
+                $this->vergiKategorisi($oran)));
+        }
+        $this->ekle($root, $tt);
+        $this->ekle($root, $this->ekle($this->el('cac:LegalMonetaryTotal'),
+            $this->tutar('cbc:LineExtensionAmount', $matrahToplam, $cur), $this->tutar('cbc:TaxExclusiveAmount', $matrahToplam, $cur),
+            $this->tutar('cbc:TaxInclusiveAmount', $matrahToplam + $kdvToplam, $cur), $this->tutar('cbc:PayableAmount', $matrahToplam + $kdvToplam, $cur)));
+
+        foreach ($kal as $n => $k) {
+            $milli = Birim::fromDecimal((string)$k['miktar']);
+            $brut = Hesap::bolRound($milli * Hesap::fiyatDb((string)$k['fiyat']), 100000);
+            $isk = max(0, $brut - $matrah[$n]);
+            $satir = $this->el('cac:InvoiceLine');
+            $this->ekle($satir, $this->el('cbc:ID', (string)($n + 1)),
+                $this->el('cbc:InvoicedQuantity', rtrim(rtrim(Birim::fmt($milli), '0'), '.'), ['unitCode' => self::BIRIM_KODU[$k['temel_birim']]]),
+                $this->tutar('cbc:LineExtensionAmount', $matrah[$n], $cur));
+            if ($isk > 0) {
+                $this->ekle($satir, $this->ekle($this->el('cac:AllowanceCharge'), $this->el('cbc:ChargeIndicator', 'false'), $this->el('cbc:AllowanceChargeReason', 'İskonto'),
+                    $this->tutar('cbc:Amount', $isk, $cur), $this->tutar('cbc:BaseAmount', $brut, $cur)));
+            }
+            $oran = (int)$k['kdv_orani'];
+            $this->ekle($satir, $this->ekle($this->el('cac:TaxTotal'), $this->tutar('cbc:TaxAmount', $satirKdv[$n], $cur),
+                $this->ekle($this->el('cac:TaxSubtotal'), $this->tutar('cbc:TaxableAmount', $matrah[$n], $cur), $this->tutar('cbc:TaxAmount', $satirKdv[$n], $cur), $this->el('cbc:Percent', (string)$oran), $this->vergiKategorisi($oran))));
+            $this->ekle($satir, $this->ekle($this->el('cac:Item'), $this->el('cbc:Name', $k['ad']), $this->ekle($this->el('cac:SellersItemIdentification'), $this->el('cbc:ID', $k['stok_kodu']))));
+            $this->ekle($satir, $this->ekle($this->el('cac:Price'), $this->el('cbc:PriceAmount', self::fiyatMetni((string)$k['fiyat']), ['currencyID' => $cur])));
+            $this->ekle($root, $satir);
+        }
+        return $this->d->saveXML();
+    }
+
+    /** İade belgesi için deterministik UUID (v5 benzeri: aynı iade her zaman aynı ETTN'yi alır). */
+    private static function uuidUret(string $tohum): string
+    {
+        $h = substr(hash('sha1', 'harc-iade:' . $tohum), 0, 32);
+        return sprintf('%s-%s-5%s-a%s-%s', substr($h, 0, 8), substr($h, 8, 4), substr($h, 13, 3), substr($h, 17, 3), substr($h, 20, 12));
+    }
+
+    /** cac:TaxCategory: %0 KDV'de GİB kuralı gereği istisna sebep kodu/açıklaması yazılır (351 = diğer). */
+    private function vergiKategorisi(int $oran): \DOMElement
+    {
+        $kat = $this->el('cac:TaxCategory');
+        if ($oran === 0) {
+            $this->ekle($kat, $this->el('cbc:TaxExemptionReasonCode', '351'), $this->el('cbc:TaxExemptionReason', 'KDV İstisnası (%0 KDV)'));
+        }
+        return $this->ekle($kat, $this->ekle($this->el('cac:TaxScheme'), $this->el('cbc:Name', 'KDV'), $this->el('cbc:TaxTypeCode', '0015')));
     }
 
     private static function fiyatMetni(string $dec): string

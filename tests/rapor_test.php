@@ -8,7 +8,7 @@ use App\Services\{Rapor, Satis};
 if (!str_ends_with(Config::env('DB_NAME', 'demirtas'), '_test')) { fwrite(STDERR, "Yalnızca *_test.\n"); exit(2); }
 $pass = 0; $fail = 0;
 function esit(string $ad, mixed $a, mixed $b): void { global $pass, $fail; if ($a === $b) { $pass++; return; } $fail++; echo "BAŞARISIZ: $ad [" . var_export($a, true) . ' != ' . var_export($b, true) . "]\n"; }
-foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
+foreach (['tedarikci_faturalari', 'satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
 $bugun = '2026-06-15';
 $c1 = Db::insert("INSERT INTO cariler (kod, unvan, tip, risk_limitsiz) VALUES ('R1','Müşteri 1','musteri',1)");
 $c2 = Db::insert("INSERT INTO cariler (kod, unvan, tip, risk_limitsiz) VALUES ('R2','Müşteri 2','musteri',1)");
@@ -45,6 +45,12 @@ esit('aylık satış (haziran)', $o['aylik_satis'], 36000);
 // c1: 500 devir + 120 + 120 = 740 TL ; c2: 120 + 120 + 240 − 120 = 360 TL → 1100 TL = 110000 kuruş
 esit('TRY alacak toplamı', $o['alacak'], 110000);
 esit('EUR alacak ayrı', $o['alacak_eur'], 20000);
+esit('kur yokken EUR TL karşılığı verilmez', $o['alacak_eur_tl'], null);
+\App\Services\Kur::kaydet($bugun, 'EUR', 361234, 'elle', $kul);
+$o2 = Rapor::ozet($bugun);
+esit('EUR alacak TL karşılığı (200 € x 36,1234)', $o2['alacak_eur_tl'], 722468);
+esit('genel alacak = TL + EUR karşılığı', $o2['alacak_genel_tl'], 110000 + 722468);
+esit('TL alacak EUR kurundan etkilenmez', $o2['alacak'], 110000);
 esit('tedarikçi borcu', $o['borc'], 30000);
 esit('portföy çek', $o['portfoy_cek'], 12000);
 $y = Rapor::yaslandirma($bugun);

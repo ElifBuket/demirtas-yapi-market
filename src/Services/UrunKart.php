@@ -97,7 +97,7 @@ final class UrunKart
         $alis = $fiyat((string)($g['alis_fiyati'] ?? ''), 'Alış fiyatı');
         $satis = $fiyat((string)($g['satis_fiyati'] ?? ''), 'Satış fiyatı');
         $kdv = (int)($g['kdv_orani'] ?? -1);
-        if (!in_array($kdv, Hesap::KDV_ORANLARI, true)) throw new IsHatasi('KDV oranı %1, %10 veya %20 olmalı.');
+        if (!in_array($kdv, Hesap::KDV_ORANLARI, true)) throw new IsHatasi('KDV oranı %0, %1, %10 veya %20 olmalı.');
         $kritik = null;
         $ks = trim((string)($g['kritik_stok'] ?? ''));
         if ($ks !== '') {

@@ -16,7 +16,7 @@
   <label for="alis">Alış fiyatı (KDV hariç, ₺)</label><input id="alis" name="alis_fiyati" value="<?= $v('alis_fiyati') ?>" inputmode="decimal" maxlength="16" placeholder="örn. 180,50">
   <label for="satis">Satış fiyatı (KDV hariç, ₺)</label><input id="satis" name="satis_fiyati" value="<?= $v('satis_fiyati') ?>" inputmode="decimal" maxlength="16" placeholder="örn. 1.250,50">
   <label for="kdv">KDV oranı</label>
-  <select id="kdv" name="kdv_orani"><?php foreach ([20, 10, 1] as $k): ?><option value="<?= $k ?>"<?= (int)($deger['kdv_orani'] ?? 20) === $k ? ' selected' : '' ?>>%<?= $k ?></option><?php endforeach; ?></select>
+  <select id="kdv" name="kdv_orani"><?php foreach ([20, 10, 1, 0] as $k): ?><option value="<?= $k ?>"<?= (int)($deger['kdv_orani'] ?? 20) === $k ? ' selected' : '' ?>>%<?= $k ?></option><?php endforeach; ?></select>
   <label for="kritik">Kritik stok seviyesi (temel birimde)</label><input id="kritik" name="kritik_stok" value="<?= $v('kritik_stok') ?>" inputmode="decimal" maxlength="14">
   <label for="barkod">Barkod (8-14 rakam)</label><input id="barkod" name="barkod" value="<?= $v('barkod') ?>" inputmode="numeric" maxlength="14" autocomplete="off">
   <label for="ted">Ana tedarikçi</label>

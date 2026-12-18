@@ -22,7 +22,7 @@ function hata(string $ad, callable $f, string $parca = ''): void {
 function esit(string $ad, mixed $a, mixed $b): void { ok($ad, $a === $b, var_export($a, true) . ' != ' . var_export($b, true)); }
 function yeniAnahtar(): string { return bin2hex(random_bytes(16)); }
 
-foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler'] as $t) Db::run("DELETE FROM $t");
+foreach (['tedarikci_faturalari', 'satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler'] as $t) Db::run("DELETE FROM $t");
 function urun(string $kod, string $birim, ?string $kritik = null): int {
     return Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani, kritik_stok) VALUES (?,?,?,?,20,?)", [$kod, "Test $kod", 'Test', $birim, $kritik]);
 }

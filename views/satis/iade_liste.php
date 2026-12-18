@@ -10,7 +10,7 @@
 <p class="sonuc-ozet"><?= e($toplam) ?> iade, toplam <?= e(tl($tutar)) ?> TL (yalnız TL faturalar), sayfa <?= e($sayfa) ?> / <?= e($sayfa_sayisi) ?></p>
 <?php if (!$satirlar): ?><p class="bos-durum">Satış iadesi bulunamadı.</p><?php else: ?>
 <div class="tablo-kap"><table class="cetvel">
-  <thead><tr><th>İade no</th><th>Tarih</th><th>Fatura</th><th>Müşteri</th><th>Neden</th><th class="sayi">Tutar</th></tr></thead>
+  <thead><tr><th>İade no</th><th>Tarih</th><th>Fatura</th><th>Müşteri</th><th>Neden</th><th class="sayi">Tutar</th><th>e-İade</th></tr></thead>
   <tbody>
   <?php foreach ($satirlar as $i): ?>
     <tr>
@@ -20,6 +20,7 @@
       <td><?= e($i['unvan']) ?></td>
       <td><?= e($i['neden']) ?></td>
       <td class="sayi"><?= e(tl($i['toplam'])) ?> <?= e($i['para_birimi']) ?></td>
+      <td><a href="<?= e(url('/iadeler/xml?id=' . (int)$i['id'])) ?>">XML indir</a></td>
     </tr>
   <?php endforeach; ?>
   </tbody>
