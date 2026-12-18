@@ -116,7 +116,8 @@ final class Api
             'id' => (int)$u['id'], 'stok_kodu' => $u['stok_kodu'], 'ad' => $u['ad'], 'birim' => $u['temel_birim'], 'kdv' => (int)$u['kdv_orani'],
             'fiyat' => $u['satis_fiyati'] === null ? null : (string)$u['satis_fiyati'], 'stok' => Birim::goster(Birim::fromDecimal((string)$u['stok'])),
             'ondalikli' => in_array($u['temel_birim'], Birim::ONDALIKLI, true), 'alt_birimler' => $cevrim[(int)$u['id']] ?? [],
-        ], Db::all('SELECT u.id, u.stok_kodu, u.ad, u.temel_birim, u.kdv_orani, u.satis_fiyati, COALESCE((SELECT SUM(h.miktar) FROM stok_hareketleri h WHERE h.urun_id = u.id),0) AS stok FROM urunler u WHERE u.aktif = 1 AND u.satis_fiyati IS NOT NULL ORDER BY u.stok_kodu'));
+            'barkod' => $u['barkod'] ?? null, 'gorsel' => \App\Services\UrunGorsel::adres((int)$u['id']),
+        ], Db::all('SELECT u.id, u.stok_kodu, u.barkod, u.ad, u.temel_birim, u.kdv_orani, u.satis_fiyati, COALESCE((SELECT SUM(h.miktar) FROM stok_hareketleri h WHERE h.urun_id = u.id),0) AS stok FROM urunler u WHERE u.aktif = 1 AND u.satis_fiyati IS NOT NULL ORDER BY u.stok_kodu'));
         self::cikti(['sunucu_zamani' => date('c'), 'musteriler' => $musteriler, 'urunler' => $urunler]);
     }
 

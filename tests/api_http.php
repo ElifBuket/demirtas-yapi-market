@@ -48,6 +48,7 @@ $s = api('GET', '/api/v1/senkron', null, $T);
 $ids = array_column($s['j']['musteriler'] ?? [], 'id');
 ok('senkron 200', $s['kod'] === 200);
 ok('satışçı yalnızca kendi müşterisini görür', $ids === [$c1], json_encode($ids));
+ok('senkron ürünlerinde barkod ve gorsel alanı var', array_key_exists('barkod', ($s['j']['urunler'][0] ?? [])) && array_key_exists('gorsel', ($s['j']['urunler'][0] ?? [])));
 ok('fiyatsız ürün listede yok', array_column($s['j']['urunler'] ?? [], 'id') === [$u1]);
 
 // sipariş: oluşturma, fiyatı sunucu belirler

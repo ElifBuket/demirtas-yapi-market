@@ -21,7 +21,7 @@ Tüm ayrıntı: [`docs/YAPAY_ZEKA_BEYANI.md`](docs/YAPAY_ZEKA_BEYANI.md).
 
 ## Testler
 - Hesap/normalleştirme birim testleri: `php tests/run.php`
-- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **839 test**: birim 93, hesap 69, stok 57, satış 86, rapor 44, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 230, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 415 kontrol: güvenlik 97, API 31, satış zinciri 100, yönetim ekranları 187
+- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **839 test**: birim 93, hesap 69, stok 57, satış 86, rapor 44, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 230, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 416 kontrol: güvenlik 97, API 32, satış zinciri 100, yönetim ekranları 187
 - İsteğe bağlı e-Fatura şema testi: GİB UBL-TR 1.2.1 paketindeki `UBL-Invoice-2.1.xsd` yolunu `EFATURA_XSD` ortam değişkenine verin (`tests/efatura_test.php`).
 - Stok testleri (yalnızca `_test` veritabanında çalışır): `mysql -e "CREATE DATABASE demirtas_test CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci"; mysql demirtas_test < schema.sql; DB_NAME=demirtas_test php tests/stok_test.php`
 - Satış zinciri HTTP testi (4 rol, `_test` veritabanına bağlı sunucuda): `DB_NAME=demirtas_test php -S 127.0.0.1:8082 -t public public/index.php` + `php tests/satis_http.php`
@@ -73,7 +73,7 @@ Müşteriye bırakılan sorular: atanmamış müşterilerin hangi personele devr
 - **Arayüz:** koyu/açık tema, yarım ekranda da çalışan düzen, mobil uygulama ve tanıtım sayfası.
 - **Patron için hızlı işler:** kategoriye **toplu zam/indirim** (önce önizleme; istemediklerini işaretini kaldırıp arayarak çıkarabilirsin, onayla uygulanır, fiyat geçmişi ve işlem kaydı tutulur), vadesi geçen müşteriye **hazır borç hatırlatma mesajı** (kopyala / WhatsApp bağlantısı; sistem kendisi göndermez), **kritik stoktan sipariş önerisi**, oran bazında **KDV özeti** (satış KDV’si, indirilecek KDV, fark; CSV), ve rolüne göre süzülen uygulama içi **kullanım kılavuzu** (Yardım).
 - **Ürün görseli:** ürün kartından yüklenir (JPG/PNG/GIF/WEBP, en çok 2 MB); sunucuda yeniden JPEG'e çevrilip küçültülür, ürün listesinde küçük resim görünür. Veritabanı değişikliği gerektirmez; canlıda `public/uploads/urun/` klasörü yazılabilir olmalıdır.
-- **Test kapsamı:** 839 birim/iş kuralı testi + 415 HTTP kontrolü.
+- **Test kapsamı:** 839 birim/iş kuralı testi + 416 HTTP kontrolü.
 
 ## Kapsam ve teknik notlar
 Aşağıdakiler sistemin çalışma sınırlarıdır ve neden böyle olduğuyla birlikte açıkça yazılmıştır; hiçbiri sistemin ana akışlarını (cari, stok, satış, fatura, tahsilat, satın alma, kasa) engellemez.
@@ -156,6 +156,7 @@ Aşağıdakiler sistemin çalışma sınırlarıdır ve neden böyle olduğuyla 
 - Test: `DB_NAME=demirtas_test PW_PATRON=.. PW_DEPO=.. PW_SATISCI=.. php tests/api_http.php` (31 kontrol).
 
 **Uygulama (`mobil/`)**: giriş (sunucu adresi ayarlanabilir), müşteri arama, ürün arama, sipariş, **çevrimdışı kuyruk** (AsyncStorage), bağlantı gelince otomatik gönderim (NetInfo), kuyruk ekranı (bekliyor/gönderildi/hata, yeniden dene). Kuyruk mantığı `src/queue.js` içinde saf fonksiyonlardır: `cd mobil && node --test test/queue.test.mjs` (12 test).
+- **Sürüm 1.1 (18.12.2026):** kamerayla barkod okutma (expo-camera; EAN-13/8, UPC, Code 128/39, ITF), ürün fotoğrafları ve barkod/stok kodu ile arama, +/− miktar düğmeleri, yenilenen kart tasarımı. Sunucu `/api/v1/senkron` yanıtına ürün başına `barkod` ve `gorsel` alanları eklendi. Kamera için APK yeniden derlenmelidir (`versionCode` 2). Mobil mantık testleri: `cd mobil && npm test` (17 test).
 - Çalıştırma: `cd mobil && npm install && npx expo start` → telefonda Expo Go ile QR okut.
 - APK: `npm i -g eas-cli && eas login && eas build -p android --profile apk` (Expo hesabı gerekir, ücretsiz katman yeterli) veya Android Studio ile `npx expo prebuild && cd android && ./gradlew assembleRelease`.
 - **Gerçek durum (21.11.2026)**: Uygulama iPhone'da Expo Go (SDK 58) ile **gerçek cihazda ve canlı sunucuda** denendi: giriş, 67 müşteri listesi (satışçıya ait), sipariş gönderme, **uçak modunda kuyruğa alma**, bağlantı gelince otomatik gönderim; web panelinde sipariş **tek kopya** göründü. APK Expo'nun bulut derleyicisiyle (EAS) üretildi; APK 21.11.2026'da bir Android cihazda da denendi; alt çubuğun gezinme tuşlarının altında kaldığı hata bulundu, safe-area ile düzeltildi ve yeni APK yeniden denendi. HTTP (cleartext) yalnızca yerel deneme içindir; canlıda HTTPS kullanılır.

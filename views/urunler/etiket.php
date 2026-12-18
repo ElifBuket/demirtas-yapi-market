@@ -1,7 +1,7 @@
 <?php use App\Services\Barkod128; ?>
 <p class="yazdirma-gizle">Ürün rafına ya da kutusuna yapıştırmak için yazdırın. Çubuklu barkod, Mal kabul ekranındaki "Barkod fotoğrafı yükle" ile (ya da barkod okuyucu cihazla) okunur.</p>
 <div class="aksiyonlar yazdirma-gizle">
-  <button type="button" class="ana-dugme" onclick="window.print()">Yazdır</button>
+  <button type="button" class="ana-dugme" data-yazdir>Yazdır</button>
   <a class="ikincil" href="<?= e(url('/urunler/duzenle?id=' . (int)$u['id'])) ?>">Ürün kartına dön</a>
 </div>
 <div class="etiket-liste">

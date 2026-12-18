@@ -2,19 +2,10 @@
   "expo": {
     "name": "Demirtaş Satış",
     "slug": "demirtas-satis",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "android": {
-      "package": "com.voqa.demirtas.satis",
-      "versionCode": 1,
-      "usesCleartextTraffic": true
-    },
-    "plugins": [],
-    "extra": {
-      "eas": {
-        "projectId": "f9e73cc7-25f1-484b-8130-3e59c7e009a5"
-      }
-    }
+    "android": { "permissions": ["CAMERA"], "package": "com.voqa.demirtas.satis", "versionCode": 2, "usesCleartextTraffic": true },
+    "plugins": [["expo-camera", { "cameraPermission": "Barkod okutmak için kamera kullanılır." }]]
   }
 }
