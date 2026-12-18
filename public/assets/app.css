@@ -729,13 +729,13 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 .ana:has(> .tablo-kap):has(> .form-blok:not(.genis)) { max-width: 74rem; margin-inline: auto; }
 
 /* Yardım: açılır soru–cevap */
-.yardim-sss { display: flex; flex-direction: column; gap: 8px; max-width: 62rem; }
+.yardim-sss { display: flex; flex-direction: column; gap: 8px; max-width: none; width: 100%; }
 .yardim-sss details { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 12px; padding: 0 16px; }
 .yardim-sss summary { cursor: pointer; font-weight: 600; padding: 12px 0; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
 .yardim-sss summary::-webkit-details-marker { display: none; }
 .yardim-sss summary::after { content: "+"; font-size: 1.2rem; line-height: 1; }
 .yardim-sss details[open] summary::after { content: "−"; }
-.yardim-sss details p { margin: 0 0 14px; max-width: 62ch; }
+.yardim-sss details p { margin: 0 0 14px; max-width: none; }
 
 /* Ürün görseli */
 .urun-gorsel-kutu { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 8px 0 20px; }
