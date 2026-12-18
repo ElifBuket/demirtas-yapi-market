@@ -84,7 +84,7 @@ a:hover { color: #1238a8; }
 .kullanici-rol { color: var(--yazi-soluk); font-size: .76rem; line-height: 1.2; }
 button.duz { background: var(--yuzey); border: 1px solid var(--cizgi-koyu); color: var(--yazi); padding: .42rem .85rem; border-radius: 8px; cursor: pointer; font: inherit; font-size: .85rem; font-weight: 550; }
 button.duz:hover { background: var(--gri-acik); }
-.ana { padding: 1.75rem 2rem 3rem; min-width: 0; max-width: 92rem; width: 100%; }
+.ana { padding: 1.75rem 2rem 3rem; min-width: 0; max-width: 120rem; width: 100%; }
 .sayfa-baslik { margin: 0 0 1.25rem; }
 .giris-metin { margin: .35rem 0 1.25rem; color: var(--yazi-soluk); }
 
@@ -744,3 +744,15 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 .gorsel-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
 .gorsel-form label { font-weight: 600; font-size: .88rem; }
 .urun-kucuk { width: 34px; height: 34px; object-fit: contain; background: #fff; border: 1px solid var(--cizgi); border-radius: 6px; vertical-align: middle; margin-right: 10px; }
+/* Tablo + form içeren sayfa (Kullanıcılar): tablo tam genişlik, form okunur genişlikte solda */
+.ana:has(> .tablo-kap):has(> .form-blok:not(.genis)) { max-width: 120rem; margin-inline: 0; }
+.ana:has(> .tablo-kap) > .form-blok:not(.genis) { max-width: 54rem; }
+
+/* Kart biçimli, çok sütunlu ekleme formu (etiket üstte, alanlar hizalı) */
+.kart-form { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 16px; box-shadow: var(--golge-yuksek); padding: 1.5rem 1.75rem; }
+.kart-form .izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.1rem 1.5rem; align-items: start; }
+.kart-form .alan { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.kart-form .alan label { font-weight: 600; font-size: .88rem; margin: 0; }
+.kart-form .alan input, .kart-form .alan select { width: 100%; }
+.kart-form .alan small { color: var(--soluk, #6b7280); font-size: .78rem; }
+.kart-form > .satir { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--cizgi); }
