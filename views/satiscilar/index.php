@@ -15,16 +15,18 @@
 
 <h2>Müşteri toplu devri</h2>
 <p>Bir satışçının tüm cari kartlarını (örneğin işten ayrılan ya da bölge değiştiren) başka bir satışçıya tek işlemle aktarır. Yalnızca "satışçı" bilgisi değişir; bakiye, sipariş ve faturalar aynı kalır. İşlem, işlem kaydına yazılır.</p>
-<form method="post" action="<?= e(url('/satiscilar/devir')) ?>" class="form-blok" data-onay="Seçilen satışçının tüm cari kartları hedef satışçıya aktarılacak. Emin misiniz?">
+<form method="post" action="<?= e(url('/satiscilar/devir')) ?>" class="kart-form" data-onay="Seçilen satışçının tüm cari kartları hedef satışçıya aktarılacak. Emin misiniz?">
   <?= csrf_field() ?>
-  <label for="kaynak">Kimden</label>
-  <select id="kaynak" name="kaynak" required>
-    <option value="">Seçin…</option>
-    <?php if ($atanmamis > 0): ?><option value="0">Satışçısı atanmamış (<?= (int)$atanmamis ?> cari)</option><?php endif; ?>
-    <?php foreach ($satiscilar as $s): ?><option value="<?= (int)$s['id'] ?>"><?= e($s['ad']) ?> (<?= (int)$s['cari'] ?> cari)</option><?php endforeach; ?>
-  </select>
-  <label for="hedef">Kime</label>
-  <select id="hedef" name="hedef" required><option value="">Seçin…</option>
-    <?php foreach ($satiscilar as $s): ?><option value="<?= (int)$s['id'] ?>"><?= e($s['ad']) ?></option><?php endforeach; ?></select>
+  <div class="izgara">
+    <div class="alan"><label for="kaynak">Kimden</label>
+      <select id="kaynak" name="kaynak" required>
+        <option value="">Seçin…</option>
+        <?php if ($atanmamis > 0): ?><option value="0">Satışçısı atanmamış (<?= (int)$atanmamis ?> cari)</option><?php endif; ?>
+        <?php foreach ($satiscilar as $s): ?><option value="<?= (int)$s['id'] ?>"><?= e($s['ad']) ?> (<?= (int)$s['cari'] ?> cari)</option><?php endforeach; ?>
+      </select></div>
+    <div class="alan"><label for="hedef">Kime</label>
+      <select id="hedef" name="hedef" required><option value="">Seçin…</option>
+        <?php foreach ($satiscilar as $s): ?><option value="<?= (int)$s['id'] ?>"><?= e($s['ad']) ?></option><?php endforeach; ?></select></div>
+  </div>
   <div class="satir"><button class="ana-dugme" type="submit">Carileri aktar</button></div>
 </form>

@@ -21,7 +21,7 @@ Tüm ayrıntı: [`docs/YAPAY_ZEKA_BEYANI.md`](docs/YAPAY_ZEKA_BEYANI.md).
 
 ## Testler
 - Hesap/normalleştirme birim testleri: `php tests/run.php`
-- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **839 test**: birim 93, hesap 69, stok 57, satış 86, rapor 44, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 230, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 412 kontrol: güvenlik 97, API 31, satış zinciri 100, yönetim ekranları 184
+- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **839 test**: birim 93, hesap 69, stok 57, satış 86, rapor 44, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 230, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 413 kontrol: güvenlik 97, API 31, satış zinciri 100, yönetim ekranları 185
 - İsteğe bağlı e-Fatura şema testi: GİB UBL-TR 1.2.1 paketindeki `UBL-Invoice-2.1.xsd` yolunu `EFATURA_XSD` ortam değişkenine verin (`tests/efatura_test.php`).
 - Stok testleri (yalnızca `_test` veritabanında çalışır): `mysql -e "CREATE DATABASE demirtas_test CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci"; mysql demirtas_test < schema.sql; DB_NAME=demirtas_test php tests/stok_test.php`
 - Satış zinciri HTTP testi (4 rol, `_test` veritabanına bağlı sunucuda): `DB_NAME=demirtas_test php -S 127.0.0.1:8082 -t public public/index.php` + `php tests/satis_http.php`
@@ -73,7 +73,7 @@ Müşteriye bırakılan sorular: atanmamış müşterilerin hangi personele devr
 - **Arayüz:** koyu/açık tema, yarım ekranda da çalışan düzen, mobil uygulama ve tanıtım sayfası.
 - **Patron için hızlı işler:** kategoriye **toplu zam/indirim** (önce önizleme; istemediklerini işaretini kaldırıp arayarak çıkarabilirsin, onayla uygulanır, fiyat geçmişi ve işlem kaydı tutulur), vadesi geçen müşteriye **hazır borç hatırlatma mesajı** (kopyala / WhatsApp bağlantısı; sistem kendisi göndermez), **kritik stoktan sipariş önerisi**, oran bazında **KDV özeti** (satış KDV’si, indirilecek KDV, fark; CSV), ve rolüne göre süzülen uygulama içi **kullanım kılavuzu** (Yardım).
 - **Ürün görseli:** ürün kartından yüklenir (JPG/PNG/GIF/WEBP, en çok 2 MB); sunucuda yeniden JPEG'e çevrilip küçültülür, ürün listesinde küçük resim görünür. Veritabanı değişikliği gerektirmez; canlıda `public/uploads/urun/` klasörü yazılabilir olmalıdır.
-- **Test kapsamı:** 839 birim/iş kuralı testi + 412 HTTP kontrolü.
+- **Test kapsamı:** 839 birim/iş kuralı testi + 413 HTTP kontrolü.
 
 ## Kapsam ve teknik notlar
 Aşağıdakiler sistemin çalışma sınırlarıdır ve neden böyle olduğuyla birlikte açıkça yazılmıştır; hiçbiri sistemin ana akışlarını (cari, stok, satış, fatura, tahsilat, satın alma, kasa) engellemez.
@@ -93,7 +93,7 @@ Aşağıdakiler sistemin çalışma sınırlarıdır ve neden böyle olduğuyla 
 - **Ürün kartı** (`/urunler/yeni`, `/urunler/duzenle`): stok kodu, ad, kategori, temel birim, alış/satış fiyatı, KDV, kritik stok, barkod (8-14 hane, tekil), ana tedarikçi, pasife alma, alt birim çevrimi. Yetki: patron + depo. Stok miktarı karttan değişmez; yalnızca hareketle değişir.
 - **Yeni cari** (`/cariler/yeni`): kod otomatik (M0001 / T0001…), risk limiti başta "tanımsız".
 - **Satışçılar** (`/satiscilar`, yalnız patron): dönem bazlı satışçı performansı (müşteri, sipariş, fatura, tahsilat, açık bakiye) ve müşteri toplu devri. **Parola değişince** o kullanıcının diğer cihazlardaki oturumları kapanır.
-- **Mal kabul** (`/stok/kabul`): `alis` stok hareketi; tedarikçi + birim fiyat girilirse KDV dahil tutar tedarikçi hesabına yazılır. **Tedarikçiye ödeme** (`/cariler/odeme`): tedarikçi hesabına borç yazar. Çift gönderim anahtarla engellenir. **Satın alma siparişi** (`/satin-alma`, `/mal-kabul`): çok kalemli sipariş, kısmi teslim, bekleyen mal kabul listesi (gecikenler işaretlenir), barkod/kod/ad ile ürün arama, kritik stoktan sipariş önerisi; stok ve tedarikçi hesabı yalnızca mal kabulde yazılır. Canlıda `migrations/2026-12-satin-alma.sql` bir kez çalıştırılmalıdır.
+- **Mal kabul** (`/stok/kabul`): `alis` stok hareketi; tedarikçi + birim fiyat girilirse KDV dahil tutar tedarikçi hesabına yazılır. **Tedarikçiye ödeme** (`/cariler/odeme`): tedarikçi hesabına borç yazar. Çift gönderim anahtarla engellenir. **Satın alma siparişi** (`/satin-alma`, `/mal-kabul`): çok kalemli sipariş, kısmi teslim, bekleyen mal kabul listesi (gecikenler işaretlenir), barkod/kod/ad ile ürün arama (barkodlu fotoğraf yükleyerek ya da kameradan okutarak da; ZXing, tarayıcıda çalışır, görüntü sunucuya gitmez), kritik stoktan sipariş önerisi; stok ve tedarikçi hesabı yalnızca mal kabulde yazılır. Canlıda `migrations/2026-12-satin-alma.sql` bir kez çalıştırılmalıdır.
 - **Cari ekstre PDF** (`/cariler/ekstre?...&bicim=pdf`): sunucuda, bağımlılıksız (`src/Services/Pdf.php`); Türkçe harfler standart fontun `/Differences` kodlamasıyla.
 - **Patron paneli:** günlük/aylık tahsilat ve ürün bazında kârlılık (gelir = iskontolu matrah, maliyet = miktar × güncel alış fiyatı).
 - **Kullanıcı yönetimi** (`/kullanicilar`, yalnızca patron) ve **parola değiştirme** (`/parola`, herkes): parola en az 10 karakter, harf+rakam, kullanıcı adını içermez; son aktif patron kapatılamaz; kimse kendi rolünü değiştiremez; parola/hash denetim kaydına yazılmaz.

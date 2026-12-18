@@ -144,3 +144,51 @@ document.addEventListener('change', function (e) {
   });
   durum();
 })();
+
+/* Barkod okuma (Mal kabul): fotoğraftan ya da kameradan; tarayıcıda çalışır, görüntü sunucuya gönderilmez */
+(function () {
+  function basla() {
+  var foto = document.querySelector('[data-barkod-foto]');
+  if (!foto) return;
+  var kutu = document.getElementById('q'), durum = document.getElementById('barkod-durum');
+  var kamBtn = document.querySelector('[data-barkod-kamera]'), kapat = document.querySelector('[data-barkod-kamera-kapat]');
+  var kamKutu = document.getElementById('kamera-kutu'), video = document.getElementById('kamera-video');
+  var okuyucu = null;
+  function say(m) { durum.textContent = m; }
+  function yeni() {
+    if (!window.ZXing) { say('Barkod okuyucu yüklenemedi; numarayı elle yazın.'); return null; }
+    var Z = window.ZXing, h = new Map();
+    h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF]);
+    h.set(Z.DecodeHintType.TRY_HARDER, true);
+    return new Z.BrowserMultiFormatReader(h);
+  }
+  function bulundu(metin) {
+    var sayi = String(metin).replace(/\s+/g, '');
+    kutu.value = sayi; say('Okundu: ' + sayi + ' — aranıyor…');
+    kutu.form.submit();
+  }
+  foto.addEventListener('change', function () {
+    var f = foto.files && foto.files[0]; if (!f) return;
+    var r = yeni(); if (!r) return;
+    say('Fotoğraf okunuyor…');
+    var fr = new FileReader();
+    fr.onload = function () {
+      r.decodeFromImageUrl(fr.result).then(function (s) { bulundu(s.getText()); })
+        .catch(function () { say('Barkod okunamadı. Barkod net ve düz görünen daha yakın bir fotoğraf deneyin ya da numarayı elle yazın.'); });
+    };
+    fr.onerror = function () { say('Dosya okunamadı.'); };
+    fr.readAsDataURL(f);
+    foto.value = '';
+  });
+  function durdur() { if (okuyucu) { okuyucu.reset(); okuyucu = null; } kamKutu.hidden = true; }
+  kamBtn.addEventListener('click', function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say('Bu tarayıcı/adres kamerayı desteklemiyor (kamera için https gerekir). Fotoğraf yüklemeyi deneyin.'); return; }
+    okuyucu = yeni(); if (!okuyucu) return;
+    kamKutu.hidden = false; say('Kamera açılıyor… barkodu kameraya tutun.');
+    okuyucu.decodeFromVideoDevice(null, video, function (s) { if (s) { var m = s.getText(); durdur(); bulundu(m); } })
+      .catch(function () { durdur(); say('Kameraya erişilemedi. Tarayıcıda kamera iznini kontrol edin ya da fotoğraf yükleyin.'); });
+  });
+  kapat.addEventListener('click', function () { durdur(); say('Kamera kapatıldı.'); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', basla); else basla();
+})();

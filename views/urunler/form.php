@@ -1,5 +1,6 @@
 <?php if ($hata): ?><p class="hata" role="alert"><?= e($hata) ?></p><?php endif; ?>
 <?php $v = fn(string $a) => e($deger[$a] ?? ''); $yeni = $u === null; ?>
+<div class="urun-sayfa<?= $yeni ? ' yeni' : '' ?>">
 <form method="post" action="<?= e(url($yeni ? '/urunler/yeni' : '/urunler/duzenle')) ?>" class="form-blok">
   <?= csrf_field() ?>
   <?php if (!$yeni): ?><input type="hidden" name="id" value="<?= (int)$u['id'] ?>"><?php endif; ?>
@@ -27,6 +28,9 @@
   <?php endif; ?>
   <div class="satir"><button class="ana-dugme" type="submit">Kaydet</button><a class="ikincil" href="<?= e(url('/stok')) ?>">Vazgeç</a></div>
 </form>
+<?php if (!$yeni): ?>
+<div class="urun-yan">
+<?php endif; ?>
 
 <?php if (!$yeni): $gorsel = \App\Services\UrunGorsel::adres((int)$u['id']); ?>
 <h2>Ürün görseli</h2>
@@ -75,4 +79,6 @@
   </tbody>
 </table></div>
 <?php endif; ?>
+</div>
 <?php endif; ?>
+</div>

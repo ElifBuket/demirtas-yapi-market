@@ -72,10 +72,10 @@ $bas = mb_substr($bas, 0, 2, 'UTF-8');
 <input type="checkbox" id="menu-ac" class="menu-ac" aria-label="Menüyü aç veya kapat">
 <div class="kabuk">
   <nav class="menu" aria-label="Ana menü">
-    <div class="marka-blok">
+    <a class="marka-blok" href="<?= e(url('/')) ?>" aria-label="Panele git (ana sayfa)" title="Panele git">
       <span class="marka-isaret" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-7h6v7"/></svg></span>
       <div class="marka">Demirtaş Yapı Market<small>Ofis sistemi</small></div>
-    </div>
+    </a>
     <div class="menu-baslik">Menü</div>
     <ul>
       <?php foreach ($menu as [$href, $ad, $yetki]): if (!can($yetki)) continue; $aktif = $href === '/' ? $yol === '/' : str_starts_with($yol, $href); ?>
@@ -88,10 +88,10 @@ $bas = mb_substr($bas, 0, 2, 'UTF-8');
   <div class="icerik-kap">
     <header class="ust-cubuk">
       <label for="menu-ac" class="hamburger" aria-hidden="true"><span></span><span></span><span></span></label>
-      <span class="ust-marka">Demirtaş Yapı Market</span>
+      <a class="ust-marka" href="<?= e(url('/')) ?>" title="Panele git">Demirtaş Yapı Market</a>
       <span class="ust-tarih"><?= e($tarihYazi) ?></span>
       <div class="ust-sag">
-        <a class="kullanici-chip" href="<?= e(url('/profil')) ?>" title="Profilim ve tema" style="text-decoration:none;color:inherit">
+        <a class="kullanici-chip" href="<?= e(url('/profil')) ?>" title="Profilim ve tema">
           <span class="avatar" aria-hidden="true"><?= e($bas) ?></span>
           <div><div class="kullanici-ad"><?= e($u['ad_soyad']) ?></div><div class="kullanici-rol"><?= e(Roles::LABELS[$u['rol']] ?? $u['rol']) ?></div></div>
         </a>

@@ -8,15 +8,16 @@
   </tbody>
 </table></div>
 
-<h2>Görünen adımı değiştir</h2>
+<div class="iki-sutun">
+<section><h2>Görünen adımı değiştir</h2>
 <form method="post" action="<?= e(url('/profil/ad')) ?>" class="form-blok">
   <?= csrf_field() ?>
   <label for="ad_soyad">Ad soyad</label>
   <input id="ad_soyad" type="text" name="ad_soyad" value="<?= e($k['ad_soyad']) ?>" maxlength="80" required>
   <div class="satir"><button class="ana-dugme" type="submit">Kaydet</button><a class="ikincil" href="<?= e(url('/parola')) ?>">Parolamı değiştir</a></div>
-</form>
+</form></section>
 
-<h2>Görünüm</h2>
+<section><h2>Görünüm</h2>
 <form method="post" action="<?= e(url('/profil/tema')) ?>" class="form-blok">
   <?= csrf_field() ?>
   <label id="tema-etiket">Tema</label>
@@ -27,4 +28,5 @@
   </div>
   <p class="not">Tema yalnızca bu tarayıcıda geçerlidir. Yazdırırken her zaman açık tema kullanılır.</p>
   <div class="satir"><button class="ana-dugme" type="submit">Temayı kaydet</button></div>
-</form>
+</form></section>
+</div>
