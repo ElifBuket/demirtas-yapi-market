@@ -25,8 +25,8 @@ $musteri = $c['tip'] === 'musteri';
 <?php if ($c['para_birimi'] !== 'TRY' && can('cari.duzenle')): ?>
 <div class="aksiyonlar kur-form">
   <form method="post" action="<?= e(url('/kur/guncelle')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$c['id'] ?>"><button class="ikincil" type="submit">Kuru TCMB'den güncelle</button></form>
-  <form method="post" action="<?= e(url('/kur/elle')) ?>" class="satir"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$c['id'] ?>"><input type="hidden" name="kod" value="<?= e($c['para_birimi']) ?>">
-    <label for="kur">Kuru elle gir (1 <?= e($c['para_birimi']) ?> = ? ₺)</label><input id="kur" name="kur" inputmode="decimal" maxlength="12" class="dar" placeholder="36,6789"><button class="ikincil kucuk" type="submit">Kaydet</button></form>
+  <form method="post" action="<?= e(url('/kur/elle')) ?>" class="kur-elle"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$c['id'] ?>"><input type="hidden" name="kod" value="<?= e($c['para_birimi']) ?>">
+    <label for="kur">Kuru elle gir (1 <?= e($c['para_birimi']) ?> = ? ₺)</label><span class="kur-alan"><input id="kur" name="kur" inputmode="decimal" maxlength="12" placeholder="36,6789"><button class="ikincil" type="submit">Kaydet</button></span></form>
 </div>
 <?php if (!$kur): ?><p class="not">Bu para birimi için kayıtlı kur yok; TL karşılığı gösterilemiyor.</p><?php endif; ?>
 <?php endif; ?>
@@ -54,6 +54,7 @@ $musteri = $c['tip'] === 'musteri';
   <tr><td>90 günden fazla</td><td class="sayi"><?= e($g($yas['g90_ustu'])) ?></td></tr>
 </tbody></table>
 <p class="not">Yalnızca sistemde kesilen faturalar. Eski sistemden gelen devir bakiyesinin vade bilgisi yoktur.</p>
+<?php if (can('tahsilat.gir') && ($yas['g0_30'] + $yas['g31_60'] + $yas['g61_90'] + $yas['g90_ustu']) > 0): ?><p><a class="ikincil kucuk" href="<?= e(url('/cariler/hatirlatma?id=' . (int)$c['id'])) ?>">Borç hatırlatma mesajı hazırla</a></p><?php endif; ?>
 <?php endif; ?>
 
 <h2>Son hareketler</h2>

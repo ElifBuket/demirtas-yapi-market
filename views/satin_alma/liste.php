@@ -1,5 +1,5 @@
 <?php $durumlar = ['acik' => 'Açık', 'kismi' => 'Kısmen geldi', 'tamamlandi' => 'Tamamlandı', 'iptal' => 'İptal']; $bugun = date('Y-m-d'); ?>
-<p class="aksiyonlar"><?php if (can('satinalma.yonet')): ?><a class="ana-dugme kucuk" href="<?= e(url('/satin-alma/yeni')) ?>">+ Yeni sipariş</a> <a class="ikincil kucuk" href="<?= e(url('/mal-kabul')) ?>">Mal kabul merkezi</a><?php endif; ?></p>
+<p class="aksiyonlar"><?php if (can('satinalma.yonet')): ?><a class="ana-dugme kucuk" href="<?= e(url('/satin-alma/yeni')) ?>">+ Yeni sipariş</a> <a class="ikincil kucuk" href="<?= e(url('/mal-kabul')) ?>">Mal kabul merkezi</a> <a class="ikincil kucuk" href="<?= e(url('/satin-alma/yeni?oneri=1')) ?>">Kritik stoktan sipariş öner</a><?php endif; ?></p>
 <form class="filtre" method="get" action="<?= e(url('/satin-alma')) ?>">
   <label for="q">Ara</label><input id="q" name="q" value="<?= e($q) ?>" placeholder="Sipariş no veya tedarikçi" maxlength="60">
   <label for="durum">Durum</label>

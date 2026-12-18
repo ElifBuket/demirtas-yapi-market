@@ -1,6 +1,6 @@
 # Özellik durumu: brif, "böyle bir sistemde olması beklenenler" ve bilinçli sınırlar
 
-Son güncelleme: 18.12.2026. Test: 784 birim/iş kuralı testi + 370 HTTP kontrolü (4 rol), hepsi geçiyor.
+Son güncelleme: 18.12.2026. Test: 829 birim/iş kuralı testi + 402 HTTP kontrolü (4 rol), hepsi geçiyor.
 
 ## A. Brifte istenen ve yapılanlar
 | Brif maddesi | Durum |
@@ -46,6 +46,7 @@ Son güncelleme: 18.12.2026. Test: 784 birim/iş kuralı testi + 370 HTTP kontro
 - **Tedarikçi faturası girişi, siparişle eşleştirme ve ödeme vadesi var;** EUR bakiyelerin TL karşılığı son kayıtlı kurla gösterilir; KDV %0 desteklenir.
 - **Kârlılık tahmindir:** maliyet = ürün kartındaki güncel alış fiyatı (geçmiş alış fiyatı tutulmuyor).
 - **e-Fatura:** mali mühür, entegratör, GİB test ortamı, e-Arşiv yok.
+- **2FA yok (bilinçli):** kilitlenme riski ve ücretsiz hostingte kod gönderiminin güvenilmezliği nedeniyle eklenmedi.
 - **Mobilde kamera ile barkod okuma yok** (yeni APK derlemesi gerekir); web'de klavye uyumlu okuyucu çalışır.
 - **Depo ekleme/silme ekranı yok** (iki depo tanımlı).
 - **Canlı yayın için** (ücretli hosting, DB tetikleyicisi, yedekleme, FIRMA_* gerçek bilgileri, HTTPS zorlaması, mobil `usesCleartextTraffic` kapatma, parola rotasyonu): `DEPLOY.md`.
@@ -56,6 +57,7 @@ Son güncelleme: 18.12.2026. Test: 784 birim/iş kuralı testi + 370 HTTP kontro
 3. Patron ile giriş yapıp **Parolamı değiştir**; deneme kullanıcılarının parolalarını yenileyin veya pasife alın.
 
 ## 18.12.2026 eklemeleri
+- Toplu fiyat güncelleme (patron; önizleme + onay, fiyat geçmişi, işlem kaydı), borç hatırlatma mesajı, kritik stoktan sipariş önerisi (düğme), KDV özeti + CSV, uygulama içi kullanım kılavuzu (/yardim) — var, test edildi.
 - Ürün stok ekstresi (tarih + depo, yürüyen bakiye, CSV) — var, test edildi.
 - Satış iadeleri listesi — var, test edildi.
 - Tedarikçi ödemesi geçmişi ve iptali (ters kayıt) — var, test edildi.

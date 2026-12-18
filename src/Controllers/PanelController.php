@@ -28,4 +28,9 @@ final class PanelController
         $bekleyenMalKabul = Auth::can('satinalma.goruntule') ? (int)Db::value("SELECT COUNT(*) FROM satin_alma_siparisleri WHERE durum IN ('acik','kismi')") : 0;
         View::render('panel', ['bekleyen_mal_kabul' => $bekleyenMalKabul, 'kritik_liste' => $kritikListe, 'bekleyen_siparis' => $bekleyenSiparis,'baslik' => 'Panel', 'u' => $u, 'rol_adi' => Roles::LABELS[$u['rol']], 'sayilar' => $sayilar, 'yetkiler' => Roles::permissions($u['rol'])]);
     }
+
+    public static function yardim(): void
+    {
+        View::render('yardim', ['baslik' => 'Kullanım kılavuzu']);
+    }
 }

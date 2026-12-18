@@ -299,6 +299,51 @@ ok('yönetim panelinde ödeme vadeleri', str_contains($P->istek('GET', '/yonetim
 Db::run('DELETE FROM tedarikci_faturalari');
 
 ok('app.js sunulur', ($js = $P->istek('GET', '/assets/app.js'))['kod'] === 200 && str_contains($js['govde'], 'data-yazdir'));
+// Toplu fiyat güncelleme (HTTP): yalnız patron
+foreach (['P' => 200, 'M' => 403, 'D' => 403, 'S' => 403] as $rr => $beklenen) { $kk = $ist[$rr]->istek('GET', '/urunler/toplu-fiyat')['kod']; ok("$rr /urunler/toplu-fiyat → $beklenen", $kk === $beklenen, "kod=$kk"); }
+$tfU = Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani, alis_fiyati, satis_fiyati) VALUES ('WTF-1','Toplu Web Test','WebTopluKat','adet',20,'10.0000','100.0000')");
+$tfA = anahtarAl($P, '/urunler/toplu-fiyat');
+$tfB = ['kategori' => 'WebTopluKat', 'hedef' => 'satis', 'yuzde' => '10', 'anahtar' => $tfA];
+$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'onizle'] + $tfB);
+ok('önizleme gösterilir, fiyat değişmez', $r['kod'] === 200 && str_contains($r['govde'] ?? '', 'Önizleme') && (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '100.0000', 'kod=' . $r['kod']);
+$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'onizle', 'yuzde' => 'abc'] + $tfB);
+ok('geçersiz yüzde 422', $r['kod'] === 422);
+$r = $M->istek('POST', '/urunler/toplu-fiyat', ['_csrf' => $M->csrf('/'), 'adim' => 'uygula'] + $tfB);
+ok('muhasebe uygulayamaz (403)', $r['kod'] === 403 && (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '100.0000');
+$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'uygula'] + $tfB);
+ok('patron uygular (303 → /urunler)', $r['kod'] === 303 && str_contains((string)$r['konum'], '/urunler'), 'kod=' . $r['kod']);
+ok('fiyat 110 oldu', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '110.0000');
+$r = $P->gonder('/urunler/toplu-fiyat', '/urunler/toplu-fiyat', ['adim' => 'uygula'] + $tfB);
+ok('aynı anahtar tekrar uygulanmaz', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tfU]) === '110.0000');
+Db::run('DELETE FROM urun_fiyat_gecmisi WHERE urun_id = ?', [$tfU]); Db::run('DELETE FROM urunler WHERE id = ?', [$tfU]);
+
+// Borç hatırlatma (HTTP)
+$hcari = (int)Db::value("SELECT id FROM cariler WHERE tip = 'musteri' ORDER BY id LIMIT 1");
+foreach (['P' => 200, 'M' => 200, 'D' => 403, 'S' => 403] as $rr => $beklenen) { $kk = $ist[$rr]->istek('GET', '/cariler/hatirlatma?id=' . $hcari)['kod']; ok("$rr /cariler/hatirlatma → $beklenen", $kk === $beklenen, "kod=$kk"); }
+ok('olmayan cari 404', $P->istek('GET', '/cariler/hatirlatma?id=99999999')['kod'] === 404);
+
+// Kritik stoktan öneri
+$ou = (int)Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani, alis_fiyati, satis_fiyati, kritik_stok) VALUES ('ONR-1','Öneri Web','ONR','adet',20,'5.0000','9.0000',10)");
+$og = $D->istek('GET', '/satin-alma/yeni?oneri=1')['govde'];
+ok('kritik stoktan öneri formu ürünü doldurur', str_contains($og, 'ONR-1') && str_contains($og, 'öneri olarak dolduruldu'));
+ok('satın alma listesinde öneri bağlantısı', str_contains($D->istek('GET', '/satin-alma')['govde'], 'oneri=1'));
+Db::run('DELETE FROM urunler WHERE id = ?', [$ou]);
+
+// KDV özeti (HTTP)
+foreach (['P' => 200, 'M' => 200, 'D' => 403, 'S' => 403] as $rr => $beklenen) { $kk = $ist[$rr]->istek('GET', '/rapor/kdv')['kod']; ok("$rr /rapor/kdv → $beklenen", $kk === $beklenen, "kod=$kk"); }
+$kg = $P->istek('GET', '/rapor/kdv?bas=2000-01-01&bit=2099-12-31')['govde'];
+ok('KDV özeti sayfası başlıkları', str_contains($kg, 'Hesaplanan KDV') && str_contains($kg, 'İndirilecek KDV'));
+$kc = $M->istek('GET', '/rapor/kdv/csv?bas=2000-01-01&bit=2099-12-31');
+ok('KDV CSV iner (BOM + başlık)', $kc['kod'] === 200 && str_contains($kc['govde'] ?? '', 'Net KDV'));
+ok('geçersiz tarih varsayılana düşer (200)', $P->istek('GET', '/rapor/kdv?bas=abc&bit=zzz')['kod'] === 200);
+ok('yönetim panelinde KDV bağlantısı', str_contains($P->istek('GET', '/yonetim')['govde'], '/rapor/kdv'));
+
+// Yardım sayfası: herkes görür, içerik role göre süzülür
+foreach (['P', 'M', 'D', 'S'] as $rr) { $kk = $ist[$rr]->istek('GET', '/yardim')['kod']; ok("$rr /yardim → 200", $kk === 200, "kod=$kk"); }
+ok('patron toplu fiyat satırını görür', str_contains($P->istek('GET', '/yardim')['govde'], 'toplu zam'));
+ok('satışçı toplu fiyat/KDV satırını görmez', !str_contains($S->istek('GET', '/yardim')['govde'], 'toplu zam') && !str_contains($S->istek('GET', '/yardim')['govde'], 'KDV özetini'));
+ok('menüde Yardım bağlantısı', str_contains($S->istek('GET', '/yardim')['govde'], 'href="/yardim"') || str_contains($S->istek('GET', '/yardim')['govde'], '/yardim"'));
+
 ok('sayfa app.js yükler', str_contains($P->istek('GET', '/')['govde'], '/assets/app.js'));
 
 echo "\nYönetim HTTP testleri: $pass geçti, $fail başarısız\n";

@@ -1,5 +1,5 @@
 <?php $yonet = can('urun.yonet'); $alis = can('rapor.goruntule'); ?>
-<?php if ($yonet): ?><p><a class="ana-dugme kucuk" href="<?= e(url('/urunler/yeni')) ?>">+ Yeni ürün</a> <a class="ikincil kucuk" href="<?= e(url('/stok/csv')) ?>">Excel/CSV indir</a></p><?php endif; ?>
+<?php if ($yonet): ?><p><a class="ana-dugme kucuk" href="<?= e(url('/urunler/yeni')) ?>">+ Yeni ürün</a> <a class="ikincil kucuk" href="<?= e(url('/stok/csv')) ?>">Excel/CSV indir</a><?php if (can('siparis.onayla')): ?> <a class="ikincil kucuk" href="<?= e(url('/urunler/toplu-fiyat')) ?>">Toplu fiyat güncelle</a><?php endif; ?></p><?php endif; ?>
 <form method="get" action="<?= e(url('/urunler')) ?>" class="filtre" role="search">
   <label for="q">Ara</label>
   <input id="q" name="q" type="search" value="<?= e($q) ?>" placeholder="Ürün adı, stok kodu veya barkod" maxlength="60">

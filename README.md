@@ -21,7 +21,7 @@ Tüm ayrıntı: [`docs/YAPAY_ZEKA_BEYANI.md`](docs/YAPAY_ZEKA_BEYANI.md).
 
 ## Testler
 - Hesap/normalleştirme birim testleri: `php tests/run.php`
-- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **784 test**: birim 93, hesap 69, stok 57, satış 86, rapor 37, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 182, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 370 kontrol: güvenlik 97, API 31, satış zinciri 100, yönetim ekranları 142
+- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **829 test**: birim 93, hesap 69, stok 57, satış 86, rapor 44, e-Fatura 53, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 220, satın alma 63). Sunucu açıkken çalışan HTTP testleri ayrıca 402 kontrol: güvenlik 97, API 31, satış zinciri 100, yönetim ekranları 174
 - İsteğe bağlı e-Fatura şema testi: GİB UBL-TR 1.2.1 paketindeki `UBL-Invoice-2.1.xsd` yolunu `EFATURA_XSD` ortam değişkenine verin (`tests/efatura_test.php`).
 - Stok testleri (yalnızca `_test` veritabanında çalışır): `mysql -e "CREATE DATABASE demirtas_test CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci"; mysql demirtas_test < schema.sql; DB_NAME=demirtas_test php tests/stok_test.php`
 - Satış zinciri HTTP testi (4 rol, `_test` veritabanına bağlı sunucuda): `DB_NAME=demirtas_test php -S 127.0.0.1:8082 -t public public/index.php` + `php tests/satis_http.php`
@@ -71,7 +71,8 @@ Müşteriye bırakılan sorular: atanmamış müşterilerin hangi personele devr
 - **Soru–cevap asistanı:** yalnızca okuma yetkili veritabanı kullanıcısıyla çalışır, yazma istekleri reddedilir.
 - **Hesaplama güvencesi:** 20.000 rastgele belge bağımsız bir hesapla karşılaştırıldı, tek kuruş fark çıkmadı; veritabanı tutarlılık kontrolleri ve taşma koruması vardır.
 - **Arayüz:** koyu/açık tema, yarım ekranda da çalışan düzen, mobil uygulama ve tanıtım sayfası.
-- **Test kapsamı:** 784 birim/iş kuralı testi + 370 HTTP kontrolü.
+- **Patron için hızlı işler:** kategoriye **toplu zam/indirim** (önce önizleme, onayla uygulanır, fiyat geçmişi ve işlem kaydı tutulur), vadesi geçen müşteriye **hazır borç hatırlatma mesajı** (kopyala / WhatsApp bağlantısı; sistem kendisi göndermez), **kritik stoktan sipariş önerisi**, oran bazında **KDV özeti** (satış KDV’si, indirilecek KDV, fark; CSV), ve rolüne göre süzülen uygulama içi **kullanım kılavuzu** (Yardım).
+- **Test kapsamı:** 829 birim/iş kuralı testi + 402 HTTP kontrolü.
 
 ## Kapsam ve teknik notlar
 Aşağıdakiler sistemin çalışma sınırlarıdır ve neden böyle olduğuyla birlikte açıkça yazılmıştır; hiçbiri sistemin ana akışlarını (cari, stok, satış, fatura, tahsilat, satın alma, kasa) engellemez.
@@ -81,6 +82,7 @@ Aşağıdakiler sistemin çalışma sınırlarıdır ve neden böyle olduğuyla 
 - **Yapay zekâ asistanı canlıda kural tabanlı modda çalışır.** Claude ile cevap üreten kod yazıldı ve sahte API ile test edildi, ancak canlıda API anahtarı tanımlı değil. Asistan her iki modda da salt okunurdur (ayrıntı aşağıda).
 - **EUR bakiyeler** Yönetim panelinde sistemde kayıtlı son kurla (TCMB ya da elle girilen) TL karşılığı ve genel toplamla gösterilir; kur girilmemişse TL karşılığı gösterilmez (kur uydurulmaz).
 - **Tedarikçi faturası (3'lü eşleştirme: sipariş–mal kabul–fatura) ve ödeme vadesi:** gelen fatura sisteme girilir, bağlı siparişte kabul edilen malla karşılaştırılır (eşleşti / fatura fazla / fatura az); fatura cariye ikinci kez borç yazmaz (borç mal kabulde yazılmıştır). Ödemeler vadesi en eski faturadan başlayarak mahsup sayılır; Yönetim panelinde vadesi geçmiş / 7 gün / 30 gün tablosu vardır. Alış maliyeti ürün kartındaki güncel alış fiyatıdır (kârlılık raporu bu yüzden tahmindir).
+- **İki adımlı giriş (2FA) bilinçli olarak eklenmedi:** ücretsiz hostingte e-posta/SMS kodu güvenilir gönderilemediği ve telefon kaybında yöneticinin sistem dışında kalma riski olduğu için; yerine parola politikası, giriş denemesi kilidi ve işlem kaydı kullanılır. Ücretli hostingte e-posta doğrulamalı 2FA eklenebilir.
 - **Tutar sınırı ve KDV:** tek satır veya belge ara toplamı en çok 30.000.000 TL olabilir (tam sayı taşmasını önlemek için; aşılırsa anlaşılır hata verir). KDV oranları %0, %1, %10 ve %20'dir; %0'da e-Fatura XML'ine istisna sebep kodu (351) yazılır ve şemaya uygunluğu test edilir.
 - **Kasa/banka yeni açılmıştır:** hesap bakiyeleri yalnızca hesap seçilerek girilen tahsilat/ödemelerden ve açılış bakiyesinden oluşur; eski kayıtlar geriye dönük hesaba işlenmez. Banka mutabakatı (ekstre eşleştirme), çoklu para birimli hesap ve nakit akışı raporuyla bağlantı yoktur.
 - **Ücretsiz hostingte veritabanı tetikleyicisi kurulamaz** (hosting yetkisi vermiyor). Tetikleyiciler `schema.sql` içinde hazırdır ve ücretli hostingte (ya da kendi sunucuda) kurulumla açılır; o zamana kadar işlem kaydının değişmezliği hash zinciriyle sağlanır, ayrıntı "Canlı yayın" bölümünde.

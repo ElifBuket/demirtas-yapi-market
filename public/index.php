@@ -35,6 +35,7 @@ $r->get('/kullanicilar/duzenle', [KullaniciController::class, 'duzenleForm'], 'k
 $r->post('/kullanicilar/duzenle', [KullaniciController::class, 'duzenle'], 'kullanici.yonet');
 
 $r->get('/', [PanelController::class, 'index'], 'panel.goruntule');
+$r->get('/yardim', [PanelController::class, 'yardim'], 'panel.goruntule');
 $r->get('/cariler', [CariController::class, 'index'], 'cari.goruntule');
 $r->get('/cariler/csv', [CariController::class, 'csv'], 'cari.goruntule');
 $r->get('/cariler/goster', [CariController::class, 'goster'], 'cari.goruntule');
@@ -45,6 +46,7 @@ $r->post('/cariler/yeni', [CariController::class, 'yeni'], 'cari.duzenle');
 $r->get('/cariler/odeme', [CariController::class, 'odemeForm'], 'tahsilat.gir');
 $r->post('/cariler/odeme', [CariController::class, 'odeme'], 'tahsilat.gir');
 $r->post('/cariler/odeme-iptal', [CariController::class, 'odemeIptal'], 'siparis.onayla');
+$r->get('/cariler/hatirlatma', [CariController::class, 'hatirlatma'], 'tahsilat.gir');
 $r->get('/cariler/ekstre', [CariController::class, 'ekstre'], 'cari.goruntule');
 $r->post('/kur/guncelle', [CariController::class, 'kurGuncelle'], 'cari.duzenle');
 $r->post('/kur/elle', [CariController::class, 'kurElle'], 'cari.duzenle');
@@ -69,6 +71,8 @@ $r->post('/urunler/yeni', [UrunController::class, 'yeni'], 'urun.yonet');
 $r->get('/urunler/duzenle', [UrunController::class, 'duzenleForm'], 'urun.yonet');
 $r->post('/urunler/duzenle', [UrunController::class, 'duzenle'], 'urun.yonet');
 $r->post('/urunler/cevrim', [UrunController::class, 'cevrim'], 'urun.yonet');
+$r->get('/urunler/toplu-fiyat', [UrunController::class, 'topluFiyatForm'], 'siparis.onayla');
+$r->post('/urunler/toplu-fiyat', [UrunController::class, 'topluFiyat'], 'siparis.onayla');
 $r->get('/stok/transfer', [StokController::class, 'transferForm'], 'stok.duzenle');
 $r->post('/stok/transfer', [StokController::class, 'transfer'], 'stok.duzenle');
 $r->get('/stok/sayim', [StokController::class, 'sayimForm'], 'stok.duzenle');
@@ -100,6 +104,8 @@ $r->post('/tahsilatlar/yeni', [SatisController::class, 'tahsilatYeni'], 'tahsila
 $r->post('/tahsilatlar/tahsil', [SatisController::class, 'cekTahsil'], 'tahsilat.gir');
 $r->post('/tahsilatlar/karsiliksiz', [SatisController::class, 'cekKarsiliksiz'], 'tahsilat.gir');
 $r->get('/yonetim', [RaporController::class, 'yonetim'], 'rapor.goruntule');
+$r->get('/rapor/kdv', [RaporController::class, 'kdv'], 'rapor.goruntule');
+$r->get('/rapor/kdv/csv', [RaporController::class, 'kdvCsv'], 'rapor.goruntule');
 $r->get('/asistan', [AsistanController::class, 'index'], 'asistan.kullan');
 $r->post('/asistan', [AsistanController::class, 'sor'], 'asistan.kullan');
 $r->get('/denetim', [DenetimController::class, 'index'], 'denetim.goruntule');

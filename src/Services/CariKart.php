@@ -161,4 +161,27 @@ final class CariKart
         }
         return $k;
     }
+
+    /** Vadesi geçmiş açık faturalar (en eski vade önce). @return list<array{belge_no:string,vade:string,gun:int,kalan:int}> kalan kuruş */
+    public static function vadesiGecenler(int $cariId, string $bugun): array
+    {
+        $out = [];
+        foreach (Db::all('SELECT f.belge_no, f.vade_tarihi, f.toplam - COALESCE((SELECT SUM(i.toplam) FROM satis_iadeleri i WHERE i.fatura_id = f.id), 0) - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f WHERE f.cari_id = ? AND f.vade_tarihi < ? AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id) ORDER BY f.vade_tarihi, f.id', [$cariId, $bugun]) as $f) {
+            $kalan = Hesap::kurus((string)$f['kalan']);
+            if ($kalan <= 0) continue;
+            $out[] = ['belge_no' => $f['belge_no'], 'vade' => $f['vade_tarihi'], 'gun' => (int)((strtotime($bugun) - strtotime($f['vade_tarihi'])) / 86400), 'kalan' => $kalan];
+        }
+        return $out;
+    }
+
+    /** Müşteriye gönderilecek nazik hatırlatma metni. Gönderim yapılmaz; metin kopyalanır/yazdırılır. */
+    public static function hatirlatmaMetni(string $unvan, array $gecenler, string $firma = 'Demirtaş Yapı Market'): string
+    {
+        if (!$gecenler) return '';
+        $toplam = array_sum(array_column($gecenler, 'kalan'));
+        $m = "Merhaba, $firma olarak iyi günler dileriz.\n\nAşağıdaki faturalarımızın vadesi geçmiş görünmektedir; kontrol edebilir misiniz?\n\n";
+        foreach ($gecenler as $g) $m .= '• ' . $g['belge_no'] . ' – vade ' . date('d.m.Y', strtotime($g['vade'])) . ' – ' . Hesap::goster($g['kalan']) . " TL\n";
+        $m .= "\nToplam: " . Hesap::goster($toplam) . " TL\n\nÖdemeyi yaptıysanız bu mesajı dikkate almayınız. Teşekkür ederiz.";
+        return $m;
+    }
 }

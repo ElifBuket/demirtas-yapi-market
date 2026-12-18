@@ -112,3 +112,5 @@ $W = 720; $H = 180; $n = count($nakit['gunler']); $bw = $W / $n;
     <?php endif; ?>
   </section>
 </div>
+
+<p class="aksiyonlar"><a class="ikincil kucuk" href="<?= e(url('/rapor/kdv')) ?>">KDV özeti (aylık, CSV)</a></p>

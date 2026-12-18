@@ -102,6 +102,21 @@ final class CariController
         ]);
     }
 
+    // ---------- Borç hatırlatma (metin hazırlar; gönderim yapmaz) ----------
+    public static function hatirlatma(): void
+    {
+        $c = self::bul((int)($_GET['id'] ?? 0));
+        $liste = CariKart::vadesiGecenler((int)$c['id'], date('Y-m-d'));
+        $tel = preg_replace('/\D+/', '', (string)$c['telefon']);
+        if (str_starts_with($tel, '0')) $tel = '90' . substr($tel, 1);
+        elseif (strlen($tel) === 10) $tel = '90' . $tel;
+        $metin = CariKart::hatirlatmaMetni($c['unvan'], $liste);
+        View::render('cariler/hatirlatma', [
+            'baslik' => 'Borç hatırlatma', 'c' => $c, 'liste' => $liste, 'metin' => $metin,
+            'wa' => ($metin !== '' && strlen($tel) >= 11 && strlen($tel) <= 15) ? 'https://wa.me/' . $tel . '?text=' . rawurlencode($metin) : null,
+        ]);
+    }
+
     // ---------- Yeni cari ----------
     public static function yeniForm(): void { self::yeniCiz(); }
 

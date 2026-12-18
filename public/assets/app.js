@@ -33,6 +33,16 @@
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-yazdir]');
   if (b) { e.preventDefault(); window.print(); }
+  var k = e.target.closest('[data-kopyala]');
+  if (k) {
+    e.preventDefault();
+    var hedef = document.getElementById(k.getAttribute('data-kopyala'));
+    if (!hedef) return;
+    hedef.select();
+    var tamam = function () { k.textContent = 'Kopyalandı ✓'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(hedef.value).then(tamam, function () { document.execCommand('copy'); tamam(); });
+    else { document.execCommand('copy'); tamam(); }
+  }
 });
 document.addEventListener('submit', function (e) {
   var m = e.target.getAttribute('data-onay');

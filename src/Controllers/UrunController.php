@@ -101,4 +101,33 @@ final class UrunController
             'cevrimler' => $u ? Db::all('SELECT alt_birim, pay, payda FROM urun_birim_cevrim WHERE urun_id = ? ORDER BY alt_birim', [$u['id']]) : [],
         ], $hata ? 422 : 200);
     }
+
+    // ---- Toplu fiyat güncelleme (yalnız patron) ----
+    private static function topluCiz(?string $hata = null, array $d = [], ?array $onizleme = null): void
+    {
+        View::render('urunler/toplu_fiyat', [
+            'baslik' => 'Toplu fiyat güncelleme', 'hata' => $hata, 'd' => $d, 'onizleme' => $onizleme,
+            'kategoriler' => array_column(Db::all('SELECT DISTINCT kategori FROM urunler WHERE aktif = 1 ORDER BY kategori'), 'kategori'),
+            'anahtar' => $d['anahtar'] ?? bin2hex(random_bytes(16)),
+        ], $hata ? 422 : 200);
+    }
+
+    public static function topluFiyatForm(): void { self::topluCiz(); }
+
+    public static function topluFiyat(): void
+    {
+        $d = ['kategori' => trim((string)($_POST['kategori'] ?? '')), 'hedef' => (string)($_POST['hedef'] ?? ''), 'yuzde' => trim((string)($_POST['yuzde'] ?? '')),
+            'adim' => (string)($_POST['adim'] ?? 'onizle'), 'anahtar' => (string)($_POST['anahtar'] ?? '')];
+        try {
+            $bp = \App\Services\TopluFiyat::yuzdeParse($d['yuzde']);
+            if ($d['adim'] === 'uygula') {
+                $n = \App\Services\TopluFiyat::uygula($d['kategori'], $d['hedef'], $bp, $d['anahtar'], Auth::user());
+                flash_koy('basari', $n . ' ürünün fiyatı güncellendi (' . ($d['kategori'] ?: 'tüm kategoriler') . ', %' . $d['yuzde'] . '). Eski fiyatlar her ürünün fiyat geçmişinde durur.');
+                Http::redirect('/urunler');
+            }
+            $on = \App\Services\TopluFiyat::onizle($d['kategori'], $d['hedef'], $bp);
+            if (!$on) throw new IsHatasi('Bu seçimde değişecek ürün yok.');
+        } catch (IsHatasi $e) { self::topluCiz($e->getMessage(), $d); return; }
+        self::topluCiz(null, $d, $on);
+    }
 }

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Yönetim paneli hesap testleri (*_test veritabanı). */
 require dirname(__DIR__) . '/src/autoload.php';
 use App\Core\{Config, Db};
-use App\Services\{Rapor, Satis};
+use App\Services\{Hesap, Rapor, Satis};
 
 if (!str_ends_with(Config::env('DB_NAME', 'demirtas'), '_test')) { fwrite(STDERR, "Yalnızca *_test.\n"); exit(2); }
 $pass = 0; $fail = 0;
@@ -92,6 +92,19 @@ esit('alış fiyatı yoksa kâr hesaplanmaz', [$kl[0]['kar'], $kl[0]['maliyet']]
 Db::run("UPDATE urunler SET alis_fiyati = '10.0000' WHERE id = ?", [$u]);
 // Tahsilat özeti: bugün 120 TL çek (portföyde) alınmıştı
 esit('bugünkü tahsilat', Rapor::ozet($bugun)['gunluk_tahsilat'], 12000);
+
+// KDV özeti: 5 fatura (1+1+1+1 adet ×100 TL, 2 adet ×100 TL), hepsi %20 → matrah 600 TL, KDV 120 TL (60.000 / 12.000 kuruş), bugün dönemi
+$kd = Rapor::kdvOzet('2026-01-01', $bugun);
+esit('KDV özeti satış matrahı', [$kd['oranlar'][20]['matrah'], $kd['oranlar'][20]['kdv']], [60000, 12000]);
+esit('KDV özeti diğer oranlar sıfır', [$kd['oranlar'][0]['matrah'], $kd['oranlar'][10]['matrah'], $kd['oranlar'][1]['kdv']], [0, 0, 0]);
+esit('KDV özeti toplamı faturalar toplamıyla tutarlı', $kd['satis_matrah'] + $kd['satis_kdv'], (int)Hesap::kurus((string)Db::value('SELECT SUM(toplam) FROM faturalar')));
+esit('KDV özeti fatura sayısı', $kd['fatura_sayisi'], 5);
+esit('KDV özeti dönem dışı boş', Rapor::kdvOzet('2019-01-01', '2019-12-31')['satis_kdv'], 0);
+esit('KDV özeti dar dönem (yalnız bugün: 2 fatura)', Rapor::kdvOzet($bugun, $bugun)['fatura_sayisi'], 2);
+Db::run("INSERT INTO tedarikci_faturalari (cari_id, belge_no, tarih, vade_tarihi, matrah, kdv, toplam, kaynak_key) VALUES (?, 'KDV-A1', ?, ?, 200.00, 40.00, 240.00, 'kdvtest1')", [$ct, $bugun, $bugun]);
+$kd = Rapor::kdvOzet('2026-01-01', $bugun);
+esit('KDV özeti alış KDV + ödenecek', [$kd['alis_kdv'], $kd['odenecek']], [4000, 8000]);
+Db::run("DELETE FROM tedarikci_faturalari WHERE belge_no = 'KDV-A1'");
 
 echo "\nRapor testleri: $pass geçti, $fail başarısız\n";
 exit($fail ? 1 : 0);

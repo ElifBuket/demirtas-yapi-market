@@ -7,7 +7,7 @@
 <?php if (!$faturalar): ?>
   <p class="bos-durum">Henüz tedarikçi faturası girilmedi.</p>
 <?php else: ?>
-<div class="tablo-kap"><table class="cetvel">
+<div class="tablo-kap"><table class="cetvel tf-tablo">
   <thead><tr><th>Tedarikçi</th><th>Fatura no</th><th>Tarih</th><th>Vade</th><th>Sipariş</th><th class="sayi">Tutar</th><th class="sayi">Ödenen</th><th class="sayi">Kalan</th><th>Durum</th></tr></thead>
   <tbody>
   <?php foreach ($faturalar as $f):

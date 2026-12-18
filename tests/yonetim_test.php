@@ -4,7 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/src/autoload.php';
 require_once dirname(__DIR__) . '/src/Norm.php';
 use App\Core\{Config, Db};
-use App\Services\{Alis, Birim, CariKart, Hesap, IsHatasi, Satis, Stok, UrunKart};
+use App\Services\{Alis, Birim, CariKart, Hesap, IsHatasi, Satis, Stok, TopluFiyat, UrunKart};
 
 if (!str_ends_with(Config::env('DB_NAME', 'demirtas'), '_test')) { fwrite(STDERR, "Yalnızca *_test.\n"); exit(2); }
 $pass = 0; $fail = 0;
@@ -353,6 +353,48 @@ $ek = $K::ekstre($hk, '2026-12-01', $bugun);
 esit('ekstre: açılış 0 (bu tarihten önce hareket yok), kapanış = bakiye', [$ek['kapanis'], $ek['acilis']], [$K::bakiye($hk), 0]);
 esit('ekstre yürüyen bakiye son satırı kapanışa eşit', end($ek['satirlar'])['bakiye'], $ek['kapanis']);
 esit('ekstre giriş-çıkış tutarlı', $ek['acilis'] + $ek['giris'] - $ek['cikis'], $ek['kapanis']);
+
+// ---- Toplu fiyat güncelleme ----
+esit('yüzde 8', TopluFiyat::yuzdeParse('8'), 800); esit('yüzde 8,5', TopluFiyat::yuzdeParse('8,5'), 850); esit('yüzde -5', TopluFiyat::yuzdeParse('-5'), -500); esit('yüzde %12,25', TopluFiyat::yuzdeParse('%12,25'), 1225);
+foreach (['abc', '', '0', '8,555', '250', '-95', '1.5'] as $kotu) hata("yüzde reddi: '$kotu'", fn() => TopluFiyat::yuzdeParse($kotu));
+esit('100 TL + %8 = 108', TopluFiyat::yeniFiyat('100.0000', 800), '108.0000');
+esit('33,33 TL + %1 = 33,66 (kuruşa yarım yukarı)', TopluFiyat::yeniFiyat('33.3300', 100), '33.6600');
+esit('0,05 TL + %10 = 0,06 (0,055 yukarı)', TopluFiyat::yeniFiyat('0.0500', 1000), '0.0600');
+esit('200 TL - %5 = 190', TopluFiyat::yeniFiyat('200.0000', -500), '190.0000');
+Db::run("SET FOREIGN_KEY_CHECKS=0"); foreach (["urun_fiyat_gecmisi","urun_birim_cevrim","stok_hareketleri","urunler"] as $__t) Db::run("DELETE FROM $__t"); Db::run("SET FOREIGN_KEY_CHECKS=1");
+$ta = Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani, alis_fiyati, satis_fiyati) VALUES ('TF-1','Boya A','Boya','adet',20,'80.0000','100.0000')");
+$tb = Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani, alis_fiyati, satis_fiyati) VALUES ('TF-2','Boya B','Boya','adet',20,NULL,'33.3300')");
+$tc = Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani, alis_fiyati, satis_fiyati) VALUES ('TF-3','Çimento','Yapı','adet',20,'50.0000','60.0000')");
+$td = Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani, alis_fiyati, satis_fiyati, aktif) VALUES ('TF-4','Pasif Boya','Boya','adet',20,'10.0000','20.0000',0)");
+$on = TopluFiyat::onizle('Boya', 'satis', 800);
+esit('önizleme yalnız aktif Boya ürünleri', array_column($on, 'stok_kodu'), ['TF-1', 'TF-2']);
+esit('önizleme yazmaz', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$ta]), '100.0000');
+esit('önizleme satış yeni', [$on[0]['satis_yeni'], $on[1]['satis_yeni']], ['108.0000', '36.0000']);
+esit('satış hedefi alışa dokunmaz', [$on[0]['alis_eski'], $on[0]['alis_yeni']], [null, null]);
+$an = anh();
+esit('uygula 2 ürün', TopluFiyat::uygula('Boya', 'satis', 800, $an, $patron), 2);
+esit('TF-1 satış güncellendi', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$ta]), '108.0000');
+esit('TF-1 alış değişmedi', (string)Db::value('SELECT alis_fiyati FROM urunler WHERE id = ?', [$ta]), '80.0000');
+esit('başka kategori değişmedi', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tc]), '60.0000');
+esit('pasif ürün değişmedi', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$td]), '20.0000');
+$g = UrunKart::fiyatGecmisi($ta);
+esit('fiyat geçmişi yazıldı (eski 100 → yeni 108)', [count($g), $g[0]['satis_eski'], $g[0]['satis_yeni']], [1, '100.0000', '108.0000']);
+hata('aynı anahtar ikinci kez uygulanmaz', fn() => TopluFiyat::uygula('Boya', 'satis', 800, $an, $patron), 'zaten uygulandı');
+esit('çift uygulama fiyatı değiştirmedi', (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$ta]), '108.0000');
+esit('işlem kaydı yazıldı', (int)Db::value("SELECT COUNT(*) FROM islem_kaydi WHERE tablo = 'urunler' AND kayit_id = ?", ['toplu:' . substr($an, 0, 16)]), 1);
+esit('alış+satış birlikte (tüm kategoriler, -10%)', TopluFiyat::uygula('', 'ikisi', -1000, anh(), $patron), 3);
+esit('TF-3 alış 45, satış 54', [(string)Db::value('SELECT alis_fiyati FROM urunler WHERE id = ?', [$tc]), (string)Db::value('SELECT satis_fiyati FROM urunler WHERE id = ?', [$tc])], ['45.0000', '54.0000']);
+esit('alışı boş ürünün alışı boş kaldı', Db::value('SELECT alis_fiyati FROM urunler WHERE id = ?', [$tb]), null);
+hata('olmayan kategori', fn() => TopluFiyat::onizle('Yokkategori', 'satis', 500), 'Kategori');
+hata('geçersiz hedef', fn() => TopluFiyat::onizle('', 'xyz', 500), 'seçin');
+hata('geçersiz anahtar', fn() => TopluFiyat::uygula('', 'satis', 500, 'x', $patron), 'anahtar');
+
+// ---- Borç hatırlatma metni ----
+esit('geçen fatura yoksa metin boş', CariKart::hatirlatmaMetni('X', []), '');
+$hm = CariKart::hatirlatmaMetni('X', [['belge_no' => 'F-1', 'vade' => '2026-11-01', 'gun' => 17, 'kalan' => 123450], ['belge_no' => 'F-2', 'vade' => '2026-11-10', 'gun' => 8, 'kalan' => 50000]]);
+esit('metinde fatura ve vade', [str_contains($hm, 'F-1 – vade 01.11.2026 – 1.234,50 TL'), str_contains($hm, 'F-2')], [true, true]);
+esit('metinde toplam', str_contains($hm, 'Toplam: 1.734,50 TL'), true);
+esit('vadesi geçen yoksa liste boş (olmayan cari)', CariKart::vadesiGecenler(999999, '2026-12-18'), []);
 
 echo "\nYönetim testleri: $pass geçti, $fail başarısız\n";
 exit($fail ? 1 : 0);

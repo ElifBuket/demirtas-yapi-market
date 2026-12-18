@@ -686,3 +686,30 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 @media (max-width: 760px) { .cetvel .satir-form { flex-wrap: wrap; } }
 .cetvel .satir-form button { white-space: nowrap; }
 .tablo-kap + .tablo-kap { margin-top: 12px; }
+
+/* Borç hatırlatma metni */
+.hatirlatma-metin { width: 100%; max-width: 640px; box-sizing: border-box; line-height: 1.5; }
+
+/* Yardım sayfası */
+.yardim-tablo td:first-child { font-weight: 600; min-width: 11rem; }
+.yardim-sss dt { font-weight: 600; margin-top: 12px; }
+.yardim-sss dd { margin: 4px 0 0; max-width: 62ch; }
+
+/* Cari kartı: kur satırı düzeni (dar ekranda alt alta, düğmeler aynı yükseklikte) */
+.kur-form { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; }
+.kur-form > form { margin: 0; }
+.kur-elle { display: flex; flex-direction: column; gap: 6px; }
+.kur-elle label { font-size: .85rem; font-weight: 600; margin: 0; }
+.kur-alan { display: flex; gap: 10px; align-items: stretch; }
+.kur-alan input { width: 9rem; min-width: 0; }
+@media (max-width: 640px) {
+  .kur-form { flex-direction: column; align-items: stretch; }
+  .kur-form > form > .ikincil { width: 100%; }
+  .kur-alan input { flex: 1 1 auto; width: auto; }
+}
+
+/* Tedarikçi faturaları: uzun ünvan dar sütuna sıkışmasın; dar ekranda tablo kendi içinde kayar */
+.tf-tablo td:first-child, .tf-tablo th:first-child { min-width: 13rem; max-width: 20rem; }
+.tf-tablo td:not(:first-child) { white-space: nowrap; }
+.hatirlatma-kutu { display: flex; flex-direction: column; gap: 6px; margin: 18px 0 14px; max-width: 640px; }
+.hatirlatma-kutu label { font-weight: 600; font-size: .88rem; margin: 0; }

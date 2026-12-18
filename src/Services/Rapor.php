@@ -68,6 +68,38 @@ final class Rapor
         return array_slice($out, 0, $limit);
     }
 
+    /**
+     * KDV özeti (TL faturalar): satış KDV'si (iadeler düşülmüş, iptal edilen faturalar hariç) ve tedarikçi faturalarından indirilecek KDV.
+     * Oran bazında KDV, faturanın o orandaki matrah toplamı üzerinden hesaplanır (fatura kesilirken kullanılan grup yuvarlamasıyla aynı).
+     * @return array{oranlar:array<int,array{matrah:int,kdv:int,iade_matrah:int,iade_kdv:int,net_matrah:int,net_kdv:int}>, satis_matrah:int, satis_kdv:int, alis_matrah:int, alis_kdv:int, odenecek:int, fatura_sayisi:int, tedarikci_fatura_sayisi:int}
+     */
+    public static function kdvOzet(string $bas, string $bit): array
+    {
+        $oranlar = [];
+        foreach (Hesap::KDV_ORANLARI as $o) $oranlar[$o] = ['matrah' => 0, 'kdv' => 0, 'iade_matrah' => 0, 'iade_kdv' => 0, 'net_matrah' => 0, 'net_kdv' => 0];
+        $sayi = [];
+        foreach (Db::all("SELECT k.fatura_id, k.kdv_orani, SUM(k.matrah) AS m FROM fatura_kalemleri k JOIN faturalar f ON f.id = k.fatura_id
+                WHERE f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id) AND f.tarih BETWEEN ? AND ? GROUP BY k.fatura_id, k.kdv_orani", [$bas, $bit]) as $r) {
+            $o = (int)$r['kdv_orani']; $m = self::k($r['m']);
+            $oranlar[$o]['matrah'] += $m; $oranlar[$o]['kdv'] += Hesap::bolRound($m * $o, 100); $sayi[$r['fatura_id']] = 1;
+        }
+        foreach (Db::all("SELECT k.iade_id, k.kdv_orani, SUM(k.matrah) AS m FROM satis_iade_kalemleri k JOIN satis_iadeleri i ON i.id = k.iade_id JOIN faturalar f ON f.id = i.fatura_id
+                WHERE f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id) AND i.tarih BETWEEN ? AND ? GROUP BY k.iade_id, k.kdv_orani", [$bas, $bit]) as $r) {
+            $o = (int)$r['kdv_orani']; $m = self::k($r['m']);
+            $oranlar[$o]['iade_matrah'] += $m; $oranlar[$o]['iade_kdv'] += Hesap::bolRound($m * $o, 100);
+        }
+        $sm = 0; $sk = 0;
+        foreach ($oranlar as $o => &$v) {
+            $v['net_matrah'] = $v['matrah'] - $v['iade_matrah']; $v['net_kdv'] = $v['kdv'] - $v['iade_kdv'];
+            $sm += $v['net_matrah']; $sk += $v['net_kdv'];
+        }
+        unset($v);
+        $a = Db::one('SELECT COALESCE(SUM(matrah),0) AS m, COALESCE(SUM(kdv),0) AS k, COUNT(*) AS n FROM tedarikci_faturalari WHERE tarih BETWEEN ? AND ?', [$bas, $bit]);
+        $am = self::k($a['m']); $ak = self::k($a['k']);
+        return ['oranlar' => $oranlar, 'satis_matrah' => $sm, 'satis_kdv' => $sk, 'alis_matrah' => $am, 'alis_kdv' => $ak, 'odenecek' => $sk - $ak,
+            'fatura_sayisi' => count($sayi), 'tedarikci_fatura_sayisi' => (int)$a['n']];
+    }
+
     /** Açık fatura kalanlarının vade yaşlandırması (bugüne göre gecikme günü). */
     public static function yaslandirma(string $bugun): array
     {

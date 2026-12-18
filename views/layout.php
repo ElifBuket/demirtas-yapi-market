@@ -23,6 +23,7 @@ $ikonlar = [
     '/satin-alma'  => '<path d="M6 6h15l-2 8H8z"/><path d="M6 6L5 3H2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
     '/stok'        => '<path d="M21 8l-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
     '/asistan'     => '<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/>',
+    '/yardim'      => '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01"/>',
     '/denetim'     => '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
 ];
 $menu = [
@@ -43,6 +44,7 @@ $menu = [
     ['/satiscilar', 'Satışçılar', 'kullanici.yonet'],
     ['/kullanicilar', 'Kullanıcılar', 'kullanici.yonet'],
     ['/denetim', 'İşlem kaydı', 'denetim.goruntule'],
+    ['/yardim', 'Yardım', 'panel.goruntule'],
 ];
 $aylar = ['', 'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 $gunler = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
