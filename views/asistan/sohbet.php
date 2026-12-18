@@ -15,7 +15,7 @@
     <?php if ($y['metin'] !== ''): ?><p><?= nl2br(e($y['metin'])) ?></p><?php endif; ?>
     <?php if ($y['tablo']): ?>
     <div class="tablo-kap"><table class="cetvel dar">
-      <thead><tr><?php foreach ($y['tablo']['basliklar'] as $b): ?><th><?= e(str_replace('_', ' ', $b)) ?></th><?php endforeach; ?></tr></thead>
+      <thead><tr><?php foreach ($y['tablo']['basliklar'] as $b): ?><th><?= e(asistan_baslik((string)$b)) ?></th><?php endforeach; ?></tr></thead>
       <tbody><?php foreach ($y['tablo']['satirlar'] as $s): ?><tr><?php foreach ($s as $h): ?><td><?= e($h) ?></td><?php endforeach; ?></tr><?php endforeach; ?></tbody>
     </table></div>
     <?php endif; ?>

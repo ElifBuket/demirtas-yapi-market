@@ -69,6 +69,9 @@ $W = 720; $H = 180; $n = count($nakit['gunler']); $bw = $W / $n;
 
 <section aria-labelledby="nakit-b">
   <h2 id="nakit-b">Önümüzdeki 30 gün: beklenen tahsilat</h2>
+  <?php if ((int)$nakit['toplam_giris'] === 0): ?>
+  <p class="bos-durum">Önümüzdeki 30 günde vadesi gelen fatura veya çek/senet yok; grafik gösterilecek bir tahsilat bulunmuyor.</p>
+  <?php else: ?>
   <div class="grafik-kart"><svg viewBox="0 0 <?= $W ?> <?= $H + 24 ?>" role="img" aria-label="30 günlük beklenen tahsilat grafiği" class="grafik">
     <line x1="0" y1="<?= $H ?>" x2="<?= $W ?>" y2="<?= $H ?>" class="eksen"/>
     <?php foreach ($nakit['gunler'] as $i => $d):
@@ -82,6 +85,7 @@ $W = 720; $H = 180; $n = count($nakit['gunler']); $bw = $W / $n;
     <?php endforeach; ?>
   </svg>
   <p class="lejant"><span class="nokta fatura"></span> Fatura vadesi <span class="nokta cek"></span> Çek/senet vadesi</p></div>
+  <?php endif; ?>
   <table class="cetvel dar">
     <tbody>
       <tr><th scope="row">30 günde beklenen toplam giriş</th><td class="sayi"><?= e($g($nakit['toplam_giris'])) ?> ₺</td></tr>

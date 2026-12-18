@@ -62,7 +62,7 @@ $musteri = $c['tip'] === 'musteri';
 <div class="tablo-kap"><table class="cetvel">
   <thead><tr><th>Tarih</th><th>Tür</th><th>Açıklama</th><th class="sayi">Borç</th><th class="sayi">Alacak</th></tr></thead>
   <tbody><?php foreach ($hareketler as $h): ?>
-    <tr><td><?= e(date('d.m.Y', strtotime($h['tarih']))) ?></td><td><?= e($h['tur']) ?></td><td><?= e($h['aciklama']) ?></td><td class="sayi"><?= (float)$h['borc'] ? e(tl($h['borc'])) : '' ?></td><td class="sayi"><?= (float)$h['alacak'] ? e(tl($h['alacak'])) : '' ?></td></tr>
+    <tr><td><?= e(date('d.m.Y', strtotime($h['tarih']))) ?></td><td><?= e(cari_tur_ad((string)$h['tur'])) ?></td><td><?= e($h['aciklama']) ?></td><td class="sayi"><?= (float)$h['borc'] ? e(tl($h['borc'])) : '' ?></td><td class="sayi"><?= (float)$h['alacak'] ? e(tl($h['alacak'])) : '' ?></td></tr>
   <?php endforeach; ?></tbody>
 </table></div>
 <?php endif; ?>

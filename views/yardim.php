@@ -31,9 +31,9 @@ $gorunen = array_filter($is, fn($s) => can($s[3]));
   <?php endforeach; ?></tbody>
 </table></div>
 <h2>Sık sorulanlar</h2>
-<dl class="yardim-sss">
-  <dt>Yanlış girdiğim bir kaydı nasıl düzeltirim?</dt><dd>Silinmez; fatura için iptal, ödeme için iptal, iade için iade belgesi kullanılır. Böylece geçmiş izlenebilir kalır. Yetkiniz yoksa patrona söyleyin.</dd>
-  <dt>“Bu işlem zaten kaydedildi” uyarısı ne demek?</dt><dd>Aynı formu iki kez göndermişsiniz demektir; ikinci kayıt açılmaz. İlk kaydı listeden kontrol edin.</dd>
-  <dt>Yabancı para birimli müşterinin TL karşılığı nerede?</dt><dd>Müşterinin cari kartında kur satırı vardır; TCMB’den alınır ya da elle girilir. Yönetim panelinde toplam alacağa TL karşılığı eklenir.</dd>
-  <dt>Parolamı nasıl değiştiririm?</dt><dd>Sağ üstteki adınıza tıklayarak Profil sayfasına girin.</dd>
-</dl>
+<div class="yardim-sss">
+  <details><summary>Yanlış girdiğim bir kaydı nasıl düzeltirim?</summary><p>Silinmez; fatura için iptal, ödeme için iptal, iade için iade belgesi kullanılır. Böylece geçmiş izlenebilir kalır. Yetkiniz yoksa patrona söyleyin.</p></details>
+  <details><summary>“Bu işlem zaten kaydedildi” uyarısı ne demek?</summary><p>Aynı formu iki kez göndermişsiniz demektir; ikinci kayıt açılmaz. İlk kaydı listeden kontrol edin.</p></details>
+  <details><summary>Yabancı para birimli müşterinin TL karşılığı nerede?</summary><p>Müşterinin cari kartında kur satırı vardır; TCMB’den alınır ya da elle girilir. Yönetim panelinde toplam alacağa TL karşılığı eklenir.</p></details>
+  <details><summary>Parolamı nasıl değiştiririm?</summary><p>Sağ üstteki adınıza tıklayarak Profil sayfasına girin.</p></details>
+</div>

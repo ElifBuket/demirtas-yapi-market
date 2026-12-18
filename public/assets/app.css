@@ -692,8 +692,6 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 
 /* Yardım sayfası */
 .yardim-tablo td:first-child { font-weight: 600; min-width: 11rem; }
-.yardim-sss dt { font-weight: 600; margin-top: 12px; }
-.yardim-sss dd { margin: 4px 0 0; max-width: 62ch; }
 
 /* Cari kartı: kur satırı düzeni (dar ekranda alt alta, düğmeler aynı yükseklikte) */
 .kur-form { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; }
@@ -720,3 +718,19 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 .tf-liste { max-height: 60vh; overflow: auto; }
 .tf-liste thead th { position: sticky; top: 0; z-index: 2; }
 .tf-liste td:first-child, .tf-liste th:first-child { text-align: center; width: 5.5rem; }
+
+/* İşlem bağlantıları dar ekranda alt satıra geçsin (sağ sütunlar kesilmesin) */
+.cetvel td.islemler.sarar { white-space: normal; min-width: 8.5rem; max-width: 13rem; }
+.cetvel td.islemler.sarar a { display: inline-block; margin: .1rem .7rem .1rem 0; white-space: nowrap; }
+.cetvel td.islemler.sarar a + a { margin-left: 0; }
+/* Tablo + form içeren sayfalar (kullanıcılar vb.) dar sütuna sıkışmasın */
+.ana:has(> .tablo-kap):has(> .form-blok:not(.genis)) { max-width: 74rem; margin-inline: auto; }
+
+/* Yardım: açılır soru–cevap */
+.yardim-sss { display: flex; flex-direction: column; gap: 8px; max-width: 62rem; }
+.yardim-sss details { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 12px; padding: 0 16px; }
+.yardim-sss summary { cursor: pointer; font-weight: 600; padding: 12px 0; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+.yardim-sss summary::-webkit-details-marker { display: none; }
+.yardim-sss summary::after { content: "+"; font-size: 1.2rem; line-height: 1; }
+.yardim-sss details[open] summary::after { content: "−"; }
+.yardim-sss details p { margin: 0 0 14px; max-width: 62ch; }

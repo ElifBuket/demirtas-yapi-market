@@ -347,6 +347,16 @@ ok('patron toplu fiyat satırını görür', str_contains($P->istek('GET', '/yar
 ok('satışçı toplu fiyat/KDV satırını görmez', !str_contains($S->istek('GET', '/yardim')['govde'], 'toplu zam') && !str_contains($S->istek('GET', '/yardim')['govde'], 'KDV özetini'));
 ok('menüde Yardım bağlantısı', str_contains($S->istek('GET', '/yardim')['govde'], 'href="/yardim"') || str_contains($S->istek('GET', '/yardim')['govde'], '/yardim"'));
 
+// Tedarikçi tek kutu (arama) ile sipariş, görünür satır sayısı, Türkçe hareket türü
+$tedEt = (string)Db::value("SELECT CONCAT(kod, ' · ', unvan) FROM cariler WHERE id = ?", [$ted]);
+$sy = $D->istek('GET', '/satin-alma/yeni')['govde'];
+ok('satın alma formunda tek tedarikçi kutusu (datalist) ve satır ekle düğmesi', str_contains($sy, 'name="tedarikci_ara"') && str_contains($sy, 'data-satir-ekle') && substr_count($sy, 'data-ek-satir') === 8);
+$r = $D->gonder('/satin-alma/yeni', '/satin-alma/yeni', ['anahtar' => anahtarAl($D, '/satin-alma/yeni'), 'tedarikci_ara' => $tedEt, 'depo_id' => '1', 'aciklama' => 'ara', 'kod' => ['WEB-1'], 'miktar' => ['1'], 'fiyat' => ['100']]);
+ok('tedarikçi yazılarak seçilince sipariş açılır (303)', $r['kod'] === 303, 'kod=' . $r['kod']);
+$r = $D->gonder('/satin-alma/yeni', '/satin-alma/yeni', ['anahtar' => anahtarAl($D, '/satin-alma/yeni'), 'tedarikci_ara' => 'Olmayan Firma', 'depo_id' => '1', 'kod' => ['WEB-1'], 'miktar' => ['1'], 'fiyat' => ['100']]);
+ok('listede olmayan tedarikçi reddedilir (422)', $r['kod'] === 422, 'kod=' . $r['kod']);
+ok('Yardım SSS açılır (details)', str_contains($P->istek('GET', '/yardim')['govde'], '<details>'));
+
 ok('sayfa app.js yükler', str_contains($P->istek('GET', '/')['govde'], '/assets/app.js'));
 
 echo "\nYönetim HTTP testleri: $pass geçti, $fail başarısız\n";

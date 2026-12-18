@@ -36,7 +36,7 @@
       <td class="sayi"><strong><?= e(miktar($s['toplam'])) ?></strong></td>
       <td><?= e($s['temel_birim']) ?></td>
       <td><?= $kritikMi ? '<span class="rozet engelli">Kritik (≤ ' . e(miktar($s['kritik_stok'])) . ')</span>' : '' ?></td>
-      <td class="islemler">
+      <td class="islemler sarar">
         <a href="<?= e(url('/stok/hareket?urun=' . (int)$s['id'])) ?>">Hareketler</a>
         <?php if (can('stok.duzenle')): ?>
           <a href="<?= e(url('/stok/kabul?urun=' . (int)$s['id'])) ?>">Mal kabul</a>

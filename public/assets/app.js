@@ -128,3 +128,19 @@ document.addEventListener('change', function (e) {
   });
   guncelle();
 })();
+
+/* Satın alma formu: önce birkaç satır görünür, "+ Satır ekle" ile devamı açılır */
+(function () {
+  var d = document.querySelector('[data-satir-ekle]');
+  if (!d) return;
+  var govde = document.getElementById(d.getAttribute('data-satir-ekle'));
+  function kalan() { return govde.querySelectorAll('tr[data-ek-satir][hidden]'); }
+  function durum() { d.hidden = kalan().length === 0; }
+  d.addEventListener('click', function () {
+    var k = kalan();
+    for (var i = 0; i < Math.min(4, k.length); i++) k[i].hidden = false;
+    durum();
+    var son = govde.querySelectorAll('tr:not([hidden]) input[name="kod[]"]'); if (son.length) son[son.length - 1].focus();
+  });
+  durum();
+})();

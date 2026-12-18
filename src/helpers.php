@@ -81,3 +81,22 @@ function durum_ad(string $d): string
             'faturalandi' => 'Faturalandı', 'iptal' => 'İptal', 'portfoyde' => 'Portföyde', 'alindi' => 'Alındı',
             'tahsil_edildi' => 'Tahsil edildi', 'karsiliksiz' => 'Karşılıksız'][$d] ?? $d;
 }
+
+/** Cari hareket türünün okunur adı (Türkçe karakterli, baş harfi büyük). */
+function cari_tur_ad(string $t): string
+{
+    static $m = ['acilis' => 'Açılış', 'fatura' => 'Fatura', 'tahsilat' => 'Tahsilat', 'odeme' => 'Ödeme', 'duzeltme' => 'Düzeltme', 'iade' => 'İade'];
+    return $m[$t] ?? mb_convert_case($t, MB_CASE_TITLE, 'UTF-8');
+}
+
+/** Asistan tablo sütun başlığı: anahtar adı → okunur Türkçe başlık. */
+function asistan_baslik(string $k): string
+{
+    static $m = ['acik_siparis' => 'Açık sipariş', 'aylik_satis' => 'Aylık satış', 'aylik_tahsilat' => 'Aylık tahsilat', 'bugunku_satis' => 'Bugünkü satış', 'bugunku_tahsilat' => 'Bugünkü tahsilat',
+        'cari_id' => 'Cari no', 'degisim' => 'Değişim', 'geciken_fatura_toplami' => 'Geciken fatura toplamı', 'gecikme_gun' => 'Gecikme (gün)', 'kritik_seviye' => 'Kritik seviye',
+        'kritik_stok_urun' => 'Kritik stoktaki ürün', 'merkez_depo' => 'Merkez depo', 'osb_depo' => 'OSB depo', 'onay_bekleyen_siparis' => 'Onay bekleyen sipariş', 'para_birimi' => 'Para birimi',
+        'portfoy_cek' => 'Portföydeki çek', 'risk_limiti' => 'Risk limiti', 'stok_kodu' => 'Stok kodu', 'tedarikciye_borc' => 'Tedarikçiye borç', 'uyari_notu' => 'Uyarı notu',
+        'musteri' => 'Müşteri', 'unvan' => 'Ünvan', 'urun' => 'Ürün', 'siparis' => 'Sipariş', 'durum' => 'Durum', 'birim' => 'Birim', 'mevcut' => 'Mevcut', 'bakiye' => 'Bakiye', 'toplam' => 'Toplam',
+        'tarih' => 'Tarih', 'tip' => 'Tür', 'kod' => 'Kod', 'ad' => 'Ad', 'fatura' => 'Fatura', 'vade' => 'Vade', 'kalan' => 'Kalan', 'adet' => 'Adet'];
+    return $m[$k] ?? mb_strtoupper(mb_substr(str_replace('_', ' ', $k), 0, 1, 'UTF-8'), 'UTF-8') . mb_substr(str_replace('_', ' ', $k), 1, null, 'UTF-8');
+}

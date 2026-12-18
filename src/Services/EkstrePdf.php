@@ -8,7 +8,7 @@ use App\Core\Config;
 /** Cari ekstreyi PDF'e döker (CariKart::ekstre çıktısından). */
 final class EkstrePdf
 {
-    private const TUR = ['acilis' => 'Açılış', 'fatura' => 'Fatura', 'tahsilat' => 'Tahsilat', 'odeme' => 'Ödeme', 'duzeltme' => 'Düzeltme'];
+    private const TUR = ['acilis' => 'Açılış', 'fatura' => 'Fatura', 'tahsilat' => 'Tahsilat', 'odeme' => 'Ödeme', 'duzeltme' => 'Düzeltme', 'iade' => 'İade'];
 
     public static function uret(array $c, string $bas, string $bit, array $e): string
     {

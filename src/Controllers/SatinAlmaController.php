@@ -60,6 +60,7 @@ final class SatinAlmaController
         if (($_GET['oneri'] ?? '') === '1') {
             $ted = (int)($_GET['ted'] ?? 0);
             $deger['tedarikci'] = $ted;
+            if ($ted > 0) $deger['tedarikci_ara'] = (string)Db::value("SELECT CONCAT(kod, ' · ', unvan) FROM cariler WHERE id = ? AND tip = 'tedarikci'", [$ted]);
             $w = ['u.aktif = 1', 'u.kritik_stok > 0']; $p = [];
             if ($ted > 0) { $w[] = 'u.tedarikci_cari_id = ?'; $p[] = $ted; }
             $onerilen = Db::all('SELECT u.stok_kodu, u.temel_birim, u.kritik_stok, COALESCE((SELECT SUM(h.miktar) FROM stok_hareketleri h WHERE h.urun_id = u.id), 0) AS stok FROM urunler u WHERE ' . implode(' AND ', $w) . ' ORDER BY u.stok_kodu', $p);
@@ -89,7 +90,10 @@ final class SatinAlmaController
 
     public static function yeni(): void
     {
-        $deger = ['tedarikci' => (int)($_POST['tedarikci_id'] ?? 0), 'depo' => (int)($_POST['depo_id'] ?? 1), 'beklenen' => trim((string)($_POST['beklenen'] ?? '')),
+        $tedAra = trim((string)($_POST['tedarikci_ara'] ?? ''));
+        $tedId = (int)($_POST['tedarikci_id'] ?? 0);
+        if ($tedId === 0 && $tedAra !== '') $tedId = (int)Db::value("SELECT id FROM cariler WHERE tip = 'tedarikci' AND durum = 'aktif' AND CONCAT(kod, ' · ', unvan) = ? LIMIT 1", [$tedAra]);
+        $deger = ['tedarikci' => $tedId, 'tedarikci_ara' => $tedAra, 'depo' => (int)($_POST['depo_id'] ?? 1), 'beklenen' => trim((string)($_POST['beklenen'] ?? '')),
             'aciklama' => trim((string)($_POST['aciklama'] ?? '')), 'anahtar' => (string)($_POST['anahtar'] ?? ''),
             'kod' => (array)($_POST['kod'] ?? []), 'miktar' => (array)($_POST['miktar'] ?? []), 'birim' => (array)($_POST['birim'] ?? []), 'fiyat' => (array)($_POST['fiyat'] ?? [])];
         try {

@@ -14,7 +14,7 @@
   <tbody>
     <tr><td colspan="5"><em>Devreden bakiye (<?= e($d($bas)) ?> öncesi)</em></td><td class="sayi"><?= e($g($e['acilis'])) ?></td></tr>
     <?php foreach ($e['satirlar'] as $s): ?>
-    <tr><td><?= e($d($s['tarih'])) ?></td><td><?= e($s['tur']) ?></td><td><?= e($s['aciklama']) ?></td>
+    <tr><td><?= e($d($s['tarih'])) ?></td><td><?= e(cari_tur_ad((string)$s['tur'])) ?></td><td><?= e($s['aciklama']) ?></td>
       <td class="sayi"><?= $s['borc'] ? e($g($s['borc'])) : '' ?></td><td class="sayi"><?= $s['alacak'] ? e($g($s['alacak'])) : '' ?></td><td class="sayi"><?= e($g($s['bakiye'])) ?></td></tr>
     <?php endforeach; ?>
   </tbody>
