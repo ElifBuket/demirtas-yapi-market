@@ -14,7 +14,12 @@ final class UrunGorsel
     public const MAKS_BAYT = 2_000_000;
     public const MAKS_KENAR = 640;
 
-    private static function klasor(): string { return dirname(__DIR__, 2) . '/public/uploads/urun'; }
+    /** Web kökü: yerelde depo/public; canlıda uygulama htdocs/app altındadır ve public/ içeriği htdocs köküne konur (htdocs/uploads/urun). */
+    private static function klasor(): string
+    {
+        $kok = dirname(__DIR__, 2);
+        return (is_dir($kok . '/public') ? $kok . '/public' : dirname($kok)) . '/uploads/urun';
+    }
 
     public static function yol(int $urunId): string { return self::klasor() . '/' . $urunId . '.jpg'; }
 
