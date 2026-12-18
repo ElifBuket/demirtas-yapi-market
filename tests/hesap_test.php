@@ -74,6 +74,28 @@ for ($n = 0; $n < 1000; $n++) {
     if (!$ok) $kotu++;
 }
 esit('1000 rastgele belgede tutarlılık', $kotu, 0);
+// Sayı girişi: Türkçe kural (virgül ondalık, nokta binlik) — "10.000" asla 10 olmamalı
+foreach ([['10.000', 100000000], ['10.000,50', 100005000], ['1.250.000', 12500000000 > PHP_INT_MAX ? 0 : 12500000000], ['12,5', 125000], ['12.5', 125000], ['10', 100000], ['0,0001', 1]] as [$g, $b]) {
+    esit("fiyatParse($g)", Hesap::fiyatParse($g), $b);
+}
+foreach (['10.00,5', '1,234,5', '1.5000x', 'abc', '', '1.2.3', '10,000.5', '-5'] as $kotu) esit("fiyatParse reddi: '$kotu'", Hesap::fiyatParse($kotu), null);
+esit('Birim 1.000 = 1000 adet', \App\Services\Birim::parse('1.000'), 1000000);
+esit('Birim 1.000,5', \App\Services\Birim::parse('1.000,5'), 1000500);
+esit('Birim 12,5', \App\Services\Birim::parse('12,5'), 12500);
+esit('Birim 12.5', \App\Services\Birim::parse('12.5'), 12500);
+esit('Birim 230', \App\Services\Birim::parse('230'), 230000);
+esit('iskonto 12,5', Hesap::iskontoParse('12,5'), 1250);
+esit('iskonto 100', Hesap::iskontoParse('100'), 10000);
+esit('iskonto 101 reddi', Hesap::iskontoParse('101'), null);
+
+// Taşma koruması: aşırı büyük satır/belge IsHatasi ile reddedilir (500 değil)
+$tasma = function (callable $f): string { try { $f(); return 'hata yok'; } catch (\App\Services\IsHatasi) { return 'IsHatasi'; } catch (\Throwable $e) { return get_class($e); } };
+esit('devasa satır (999.999.999 adet x 900.000 TL) IsHatasi', $tasma(fn() => Hesap::belge([s(999999999000, 9000000000, 0, 20)])), 'IsHatasi');
+esit('31 milyon TL satır IsHatasi', $tasma(fn() => Hesap::belge([s(1000, 310000000000, 0, 20)])), 'IsHatasi');
+esit('30 milyon TL satır + genel iskonto hesaplanır', $tasma(fn() => Hesap::belge([s(1000, 300000000000, 0, 20)], 1500)), 'hata yok');
+esit('iki satır toplamı sınırı aşarsa IsHatasi', $tasma(fn() => Hesap::belge([s(1000, 200000000000, 0, 20), s(1000, 200000000000, 0, 10)], 1000)), 'IsHatasi');
+$b = Hesap::belge([s(1000, 300000000000, 0, 20)], 1500);
+esit('sınırdaki belge tutarlı: toplam = matrah + kdv', $b['toplam'] === $b['matrah'] + $b['kdv'] && $b['matrah'] === 3000000000 - 450000000, true);
 
 echo "\nHesap testleri: $pass geçti, $fail başarısız\n";
 exit($fail ? 1 : 0);

@@ -26,7 +26,7 @@ final class Araclar
             ['name' => 'kritik_stok', 'description' => 'Kritik stok seviyesinin altındaki/eşitindeki ürünleri listeler.', 'input_schema' => $bos, 'izin' => 'stok.goruntule'],
             ['name' => 'geciken_faturalar', 'description' => 'Vadesi geçmiş ve ödenmemiş faturaları, en çok gecikenden başlayarak listeler.', 'input_schema' => $bos, 'izin' => 'rapor.goruntule'],
             ['name' => 'siparis_sorgula', 'description' => 'Sipariş durumunu sipariş numarasıyla (S-2026-000001) veya cari koduyla sorgular.', 'input_schema' => $metin('Sipariş numarası veya cari kodu'), 'izin' => 'siparis.goruntule'],
-            ['name' => 'gunluk_ozet', 'description' => 'Bugünkü ve aylık satış, toplam alacak, kritik stok ve onay bekleyen sipariş özeti.', 'input_schema' => $bos, 'izin' => 'rapor.goruntule'],
+            ['name' => 'gunluk_ozet', 'description' => 'Bugünkü ve aylık satış ve tahsilat, toplam alacak, kritik stok ve onay bekleyen sipariş özeti.', 'input_schema' => $bos, 'izin' => 'rapor.goruntule'],
             ['name' => 'en_borclu_musteriler', 'description' => 'Bakiyesi (bize borcu) en yüksek müşterileri sıralar. adet: 1-20 (varsayılan 5). Bakiye güncel durumdur, "bu ay" filtresi yoktur.', 'input_schema' => ['type' => 'object', 'properties' => ['adet' => ['type' => 'integer', 'description' => '1-20']]], 'izin' => 'rapor.goruntule'],
             ['name' => 'satis_karsilastir', 'description' => 'Bir ürün (ad/kod parçası) için son 7 gün ile önceki 7 günün sevk (irsaliye) miktarını karşılaştırır.', 'input_schema' => $metin('Ürün adı parçası, örn. çimento'), 'izin' => 'rapor.goruntule'],
         ];
@@ -72,7 +72,7 @@ final class Araclar
                 $r = Db::all("SELECT t.stok_kodu, t.ad, t.temel_birim, t.kritik_stok, t.toplam FROM (SELECT u.stok_kodu, u.ad, u.temel_birim, u.kritik_stok, COALESCE(SUM(h.miktar),0) AS toplam FROM urunler u LEFT JOIN stok_hareketleri h ON h.urun_id = u.id WHERE u.aktif = 1 AND u.kritik_stok IS NOT NULL GROUP BY u.id) t WHERE t.toplam <= t.kritik_stok ORDER BY t.toplam - t.kritik_stok LIMIT " . self::LIMIT);
                 return ['adet' => Stok::kritikSayisi(), 'sonuc' => array_map(fn($u) => ['stok_kodu' => $u['stok_kodu'], 'ad' => $u['ad'], 'mevcut' => miktar($u['toplam']) . ' ' . $u['temel_birim'], 'kritik_seviye' => miktar($u['kritik_stok'])], $r)];
             case 'geciken_faturalar':
-                $r = Db::all("SELECT f.belge_no, f.vade_tarihi, c.unvan, f.toplam - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f JOIN cariler c ON c.id = f.cari_id WHERE f.para_birimi = 'TRY' AND f.vade_tarihi < ? HAVING kalan > 0 ORDER BY f.vade_tarihi LIMIT " . self::LIMIT, [$bugun]);
+                $r = Db::all("SELECT f.belge_no, f.vade_tarihi, c.unvan, f.toplam - COALESCE((SELECT SUM(i.toplam) FROM satis_iadeleri i WHERE i.fatura_id = f.id), 0) - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f JOIN cariler c ON c.id = f.cari_id WHERE f.para_birimi = 'TRY' AND f.vade_tarihi < ? HAVING kalan > 0 ORDER BY f.vade_tarihi LIMIT " . self::LIMIT, [$bugun]);
                 return ['sonuc' => array_map(fn($f) => ['fatura' => $f['belge_no'], 'musteri' => $f['unvan'], 'vade' => $f['vade_tarihi'], 'gecikme_gun' => (int)((strtotime($bugun) - strtotime($f['vade_tarihi'])) / 86400), 'kalan' => $tl(Hesap::kurus((string)$f['kalan']))], $r)];
             case 'siparis_sorgula':
                 if ($sorgu === '') return ['hata' => 'Sipariş numarası veya cari kodu girin.'];
@@ -82,7 +82,7 @@ final class Araclar
                 return ['sonuc' => array_map(fn($s) => ['siparis' => $s['belge_no'], 'musteri' => $s['unvan'], 'tarih' => $s['tarih'], 'durum' => durum_ad($s['durum']), 'toplam' => tl($s['toplam'])], $r)];
             case 'gunluk_ozet':
                 $o = Rapor::ozet($bugun);
-                return ['bugunku_satis' => $tl($o['gunluk_satis']), 'aylik_satis' => $tl($o['aylik_satis']), 'toplam_alacak_TL' => $tl($o['alacak']), 'tedarikciye_borc' => $tl($o['borc']), 'portfoy_cek' => $tl($o['portfoy_cek']), 'kritik_stok_urun' => $o['kritik_stok'], 'onay_bekleyen_siparis' => $o['onay_bekleyen']];
+                return ['bugunku_satis' => $tl($o['gunluk_satis']), 'aylik_satis' => $tl($o['aylik_satis']), 'bugunku_tahsilat' => $tl($o['gunluk_tahsilat']), 'aylik_tahsilat' => $tl($o['aylik_tahsilat']), 'toplam_alacak_TL' => $tl($o['alacak']), 'tedarikciye_borc' => $tl($o['borc']), 'portfoy_cek' => $tl($o['portfoy_cek']), 'kritik_stok_urun' => $o['kritik_stok'], 'onay_bekleyen_siparis' => $o['onay_bekleyen']];
             case 'en_borclu_musteriler':
                 $n = max(1, min(20, (int)($arg['adet'] ?? 5)));
                 return ['not' => 'Güncel bakiyeye göre sıralıdır (+ müşteri bize borçlu).', 'sonuc' => array_map(fn($x) => ['kod' => $x['kod'], 'musteri' => $x['unvan'], 'bakiye' => $tl(Hesap::kurus((string)$x['bakiye']))], Rapor::enBorclular($n))];

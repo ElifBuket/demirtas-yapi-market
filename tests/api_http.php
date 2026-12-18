@@ -22,7 +22,7 @@ function api(string $m, string $yol, ?array $govde = null, ?string $jeton = null
 }
 function anahtar(): string { return bin2hex(random_bytes(16)); }
 
-foreach (['tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
+foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
 Db::run('DELETE FROM api_tokenlari'); Db::run('DELETE FROM giris_denemeleri');
 $sk = (int)Db::value("SELECT satisci_id FROM kullanicilar WHERE kullanici_adi = 'satisci'");
 $bk = (int)Db::value('SELECT id FROM satiscilar WHERE id <> ? LIMIT 1', [$sk]);

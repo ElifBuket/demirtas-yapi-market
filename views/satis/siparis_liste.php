@@ -20,7 +20,7 @@
       <td><?= e(date('d.m.Y', strtotime($s['tarih']))) ?></td>
       <td><?= e($s['unvan']) ?></td>
       <td class="sayi"><?= e(tl($s['toplam'])) ?> <?= e($s['para_birimi']) ?></td>
-      <td><span class="rozet<?= $s['durum'] === 'onay_bekliyor' ? ' engelli' : '' ?>"><?= e(durum_ad($s['durum'])) ?></span></td>
+      <td><span class="rozet<?= ['onay_bekliyor'=>' uyari','onayli'=>' bilgi','kismi_sevk'=>' uyari','sevk_edildi'=>' bilgi','faturalandi'=>' ok','iptal'=>' engelli'][$s['durum']] ?? '' ?>"><?= e(durum_ad($s['durum'])) ?></span></td>
     </tr>
   <?php endforeach; ?>
   </tbody>

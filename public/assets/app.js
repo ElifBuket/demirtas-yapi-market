@@ -1,0 +1,85 @@
+/* Sayfa açılırken ve aşağı kaydırdıkça öğeleri sırayla, yumuşakça gösterir.
+   Yalnızca görsel iyileştirme: JS yoksa ya da hata olursa 2,5 sn sonra her şey kendiliğinden görünür. */
+(function () {
+  'use strict';
+  var kok = document.documentElement;
+  var azHareket = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (azHareket || !('IntersectionObserver' in window)) return;
+
+  kok.classList.add('js');                                   // CSS bu sınıfla öğeleri gizler
+  setTimeout(function () { if (!kok.classList.contains('js-hazir')) kok.classList.add('js-yedek'); }, 2500); // betik yarıda kalırsa hepsini göster
+
+  var SECICI = ".karsilama,.kisayol,.kart,.filtre,.tablo-kap,table.cetvel.dar,.grafik-kart,.form-blok,.sohbet-kayit,.asistan-not,.ana > section > h2,.ana > p.not,.sonuc-ozet,.lp-etiket,.lp-metin h1,.lp-metin > p,.lp-tikler li,.lp .giris-fis,.lp-gorsel .pencere,.lp-gorsel .telefon,.lp-kart,.lp-adimlar li,.lp-roller article,.lp-bolum h2,.lp-bolum > .lp-alt,.lp-cta > *";
+
+  function baslat() {
+    kok.classList.add('js-hazir');
+    var ogeler = Array.prototype.slice.call(document.querySelectorAll(SECICI));
+    var gozcu = new IntersectionObserver(function (kayitlar) {
+      kayitlar.forEach(function (k) {
+        if (k.isIntersecting) { k.target.classList.add('gorundu'); gozcu.unobserve(k.target); }
+      });
+    }, { threshold: 0, rootMargin: '0px 0px -8% 0px' });
+
+    var sayac = new Map();
+    ogeler.forEach(function (el) {
+      var ata = el.parentElement, n = sayac.get(ata) || 0;
+      sayac.set(ata, n + 1);
+      el.style.setProperty('--gecikme', Math.min(n, 8) * 90 + 'ms');   // kardeşler arası sıralı gelişi
+      gozcu.observe(el);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', baslat); else baslat();
+})();
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-yazdir]');
+  if (b) { e.preventDefault(); window.print(); }
+});
+document.addEventListener('submit', function (e) {
+  var m = e.target.getAttribute('data-onay');
+  if (m && !window.confirm(m)) e.preventDefault();
+});
+/* Uzun açılır listelerde (müşteri, tedarikçi) yazarak arama: <select data-ara> */
+(function () {
+  function norm(s) {
+    return String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function kur(sel) {
+    var tum = Array.prototype.map.call(sel.options, function (o) { return { v: o.value, t: o.text, n: norm(o.text), s: o.selected }; });
+    var kutu = document.createElement('input');
+    kutu.type = 'search'; kutu.className = 'liste-ara'; kutu.autocomplete = 'off';
+    kutu.placeholder = 'Yazarak ara (unvan veya kod)…';
+    kutu.setAttribute('aria-label', 'Listede ara');
+    var bilgi = document.createElement('div'); bilgi.className = 'liste-ara-bilgi'; bilgi.setAttribute('aria-live', 'polite');
+    var kap = document.createElement('span'); kap.className = 'liste-ara-kap';
+    sel.parentNode.insertBefore(kap, sel);
+    kap.appendChild(kutu); kap.appendChild(sel); kap.appendChild(bilgi);
+    kutu.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    kutu.addEventListener('input', function () {
+      var q = norm(kutu.value.trim()), secili = sel.value, n = 0, son = null;
+      var kelimeler = q.split(/\s+/).filter(Boolean);
+      sel.innerHTML = '';
+      tum.forEach(function (o, i) {
+        var eslesir = i === 0 || o.v === secili || kelimeler.every(function (k) { return o.n.indexOf(k) !== -1; });
+        if (!eslesir) return;
+        var op = document.createElement('option'); op.value = o.v; op.text = o.t; if (o.v === secili) op.selected = true;
+        sel.appendChild(op);
+        if (i > 0) { n++; son = op; }
+      });
+      if (q && n === 1 && son && !secili) son.selected = true;
+      bilgi.textContent = q ? (n + ' sonuç') : '';
+    });
+  }
+  function baslat() { Array.prototype.forEach.call(document.querySelectorAll('select[data-ara]'), kur); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', baslat); else baslat();
+})();
+
+/* Ödeme/tahsilat yöntemi değişince uygun hesabı seç: nakit → kasa, diğerleri → banka (kullanıcı sonradan değiştirebilir) */
+document.addEventListener('change', function (e) {
+  if (!e.target || e.target.id !== 'yontem') return;
+  var hesap = document.getElementById('hesap');
+  if (!hesap) return;
+  var tur = e.target.value === 'nakit' ? 'kasa' : 'banka';
+  for (var i = 0; i < hesap.options.length; i++) {
+    if (hesap.options[i].getAttribute('data-tur') === tur) { hesap.selectedIndex = i; break; }
+  }
+});

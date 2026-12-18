@@ -5,7 +5,7 @@
 <form method="post" action="<?= e(url('/asistan')) ?>" class="form-blok genis">
   <?= csrf_field() ?>
   <label for="soru">Sorunuz</label>
-  <div class="satir"><input id="soru" name="soru" maxlength="500" required autocomplete="off" placeholder="Örn: Kritik stokta ne var?" style="flex:1 1 24rem"><button class="ana-dugme" type="submit">Sor</button></div>
+  <div class="satir"><input id="soru" name="soru" maxlength="500" required autocomplete="off" placeholder="Örn: Kritik stokta ne var?" class="genis-girdi"><button class="ana-dugme" type="submit">Sor</button></div>
   <p class="not">Örnekler: “Kritik stokta ne var?”, “Geciken faturalar hangileri?”, “Bugünkü satış ne kadar?”, “Çimento stoğu kaç?”, “Yıldız İnşaat bakiyesi ne kadar?”, “S-2026-000001 siparişi hangi durumda?”</p>
 </form>
 <?php foreach ($gecmis as $g): $y = $g['yanit']; ?>

@@ -15,7 +15,8 @@ final class Birim
     /** "12,5" / "12.5" / "230" => 12500 / 12500 / 230000. Geçersizse null. En çok 3 ondalık. */
     public static function parse(string $s): ?int
     {
-        if (!preg_match('/^(-)?(\d{1,9})(?:[.,](\d{1,3}))?$/', trim($s), $m)) return null;
+        $n = Hesap::sayiNormalize($s);
+        if ($n === null || !preg_match('/^(-)?(\d{1,9})(?:\.(\d{1,3}))?$/', $n, $m)) return null;
         $milli = (int)$m[2] * 1000 + (int)str_pad($m[3] ?? '', 3, '0');
         return ($m[1] ?? '') === '-' ? -$milli : $milli;
     }

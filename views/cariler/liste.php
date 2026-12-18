@@ -1,3 +1,4 @@
+<p><?php if (can('cari.duzenle')): ?><a class="ana-dugme kucuk" href="<?= e(url('/cariler/yeni')) ?>">+ Yeni cari</a> <?php endif; ?><a class="ikincil kucuk" href="<?= e(url('/cariler/csv')) ?>">Excel/CSV indir</a></p>
 <form method="get" action="<?= e(url('/cariler')) ?>" class="filtre" role="search">
   <label for="q">Ara</label>
   <input id="q" name="q" type="search" value="<?= e($q) ?>" placeholder="Ünvan, cari kodu veya vergi no" maxlength="60">

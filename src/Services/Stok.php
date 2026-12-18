@@ -50,8 +50,12 @@ final class Stok
         if ($milli === null) throw new StokHatasi('Miktar geçersiz. Örnek: 12 veya 12,5 (en çok 3 ondalık).');
         if ($milli < 0 || ($milli === 0 && !$sifirOlabilir)) throw new StokHatasi('Miktar sıfırdan büyük olmalı.');
         $birimler = self::birimler($urun);
-        if (!isset($birimler[$birim])) throw new StokHatasi('Bu ürün için "' . $birim . '" birimi tanımlı değil.');
-        [$pay, $payda] = $birimler[$birim];
+        // Birim adı büyük/küçük harfe ve Türkçe i/ı/İ/I farkına duyarsız aranır ("Boy" = "boy" = "BOY")
+        $norm = static fn(string $b): string => mb_strtolower(strtr(trim($b), ['İ' => 'i', 'I' => 'i', 'ı' => 'i']), 'UTF-8');
+        $bulunan = null;
+        foreach ($birimler as $ad => $kat) { if ($norm((string)$ad) === $norm($birim)) { $bulunan = $kat; break; } }
+        if ($bulunan === null) throw new StokHatasi('Bu ürün için "' . $birim . '" birimi tanımlı değil.');
+        [$pay, $payda] = $bulunan;
         $temel = Birim::cevir($milli, $pay, $payda);
         if ($temel === 0 && !$sifirOlabilir) throw new StokHatasi('Girilen miktar temel birimde sıfıra yuvarlanıyor; daha büyük bir miktar girin.');
         if (!in_array($urun['temel_birim'], Birim::ONDALIKLI, true) && !Birim::tamMi($temel)) {

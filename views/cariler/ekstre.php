@@ -4,7 +4,8 @@
   <label for="bas">Başlangıç</label><input id="bas" name="bas" type="date" value="<?= e($bas) ?>">
   <label for="bit">Bitiş</label><input id="bit" name="bit" type="date" value="<?= e($bit) ?>">
   <button class="ana-dugme kucuk" type="submit">Göster</button>
-  <button class="ikincil kucuk" type="button" onclick="window.print()">Yazdır / PDF</button>
+  <a class="ana-dugme kucuk" href="<?= e(url('/cariler/ekstre?id=' . (int)$c['id'] . '&bas=' . $bas . '&bit=' . $bit . '&bicim=pdf')) ?>">PDF indir</a>
+  <button class="ikincil kucuk" type="button" data-yazdir>Yazdır</button>
 </form>
 <h2 class="yazdirma-baslik">Cari ekstre</h2>
 <p><strong><?= e($c['kod']) ?> · <?= e($c['unvan']) ?></strong><?= $c['vkn'] ? ' · VKN ' . e($c['vkn']) : '' ?><br><?= e($d($bas)) ?> – <?= e($d($bit)) ?> · Para birimi: <?= e($c['para_birimi']) ?></p>

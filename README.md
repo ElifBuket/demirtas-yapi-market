@@ -5,9 +5,9 @@ Adım adım Windows kurulumu: `KURULUM.md`.
 PHP 8.2+ (framework yok), MySQL/MariaDB. Web arayüzü sunucuda çizilir; mobil uygulama `mobil/` klasöründedir (React Native / Expo).
 
 ## Bu proje nasıl geliştirildi? (yapay zekâ kullanımı)
-Bu projeyi Bilgisayar Mühendisliği'nden yeni mezun olarak ben (Elif Buket Duman) hazırladım; geliştirmeyi **Claude ile birlikte**, 72 saat boyunca adım adım ilerleyerek yaptık. İşin araştırmasını, ürün ve tasarım fikirlerini ben belirledim; başka siteleri ve benzer sistemleri kendim inceledim. Kodu birlikte geliştirdik: Claude kodun büyük bölümünü yazdı, ben ne istediğimizi söyledim, çıkanları değerlendirdim, kendi bilgisayarımda, iPhone ve Android telefonlarda ve canlı sunucuda çalıştırıp denedim, bulduğum hataları ve eksikleri geri bildirdim, düzeltmeleri birlikte yaptık. Hosting kurulumu, veritabanı aktarımı, dosya yüklemeleri, GitHub ve testlerin çalıştırılması benim hesaplarımda, benim elimle yapıldı.
+Bu projeyi Bilgisayar Mühendisliği'nden yeni mezun olarak ben (Elif Buket Duman) hazırladım; geliştirmeyi **Claude (Anthropic) ile birlikte**, 72 saat boyunca adım adım ilerleyerek yaptık. İşin araştırmasını, ürün ve tasarım fikirlerini ben belirledim; başka siteleri ve benzer sistemleri kendim inceledim. Kodu birlikte geliştirdik: Claude kodun büyük bölümünü yazdı, ben ne istediğimizi söyledim, çıkanları değerlendirdim, kendi bilgisayarımda, iPhone ve Android telefonlarda ve canlı sunucuda çalıştırıp denedim, bulduğum hataları ve eksikleri geri bildirdim, düzeltmeleri birlikte yaptık. Hosting kurulumu, veritabanı aktarımı, dosya yüklemeleri, GitHub ve testlerin çalıştırılması benim hesaplarımda, benim elimle yapıldı.
 
-Son iş kuralı değişikliğinde (onay bekleyen siparişlerin risk limitine dahil edilmesi) eksiği ben fark ettim, birlikte düzelttik, canlıda denedim.
+Modüller arası bağlantıları ve otomatik testleri bu süreçte Claude ile öğrendim ve öğrenmeye devam ediyorum. Son iş kuralı değişikliğinde (onay bekleyen siparişlerin risk limitine dahil edilmesi) eksiği ben fark ettim, birlikte düzelttik, canlıda denedim.
 
 Tüm ayrıntı: [`docs/YAPAY_ZEKA_BEYANI.md`](docs/YAPAY_ZEKA_BEYANI.md).
 
@@ -21,10 +21,11 @@ Tüm ayrıntı: [`docs/YAPAY_ZEKA_BEYANI.md`](docs/YAPAY_ZEKA_BEYANI.md).
 
 ## Testler
 - Hesap/normalleştirme birim testleri: `php tests/run.php`
-- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 9 dosya, 22.11.2026 itibarıyla **475 test**: birim 93, hesap 36, stok 53, satış 86, rapor 25, e-Fatura 41, cari/kur 53, asistan 71, denetim zinciri 17)
+- Hepsi birden: `sh tests/hepsi.sh` (Windows: `tests\hepsi.bat`; test veritabanını sıfırdan kurar; 11 dosya, **735 test**: birim 93, hesap 64, stok 57, satış 86, rapor 33, e-Fatura 41, cari/kur 53, asistan 74, denetim zinciri 17, yönetim 182, satın alma 35). Sunucu açıkken çalışan HTTP testleri ayrıca 351 kontrol: güvenlik 97, API 31, satış zinciri 97, yönetim ekranları 126
 - İsteğe bağlı e-Fatura şema testi: GİB UBL-TR 1.2.1 paketindeki `UBL-Invoice-2.1.xsd` yolunu `EFATURA_XSD` ortam değişkenine verin (`tests/efatura_test.php`).
 - Stok testleri (yalnızca `_test` veritabanında çalışır): `mysql -e "CREATE DATABASE demirtas_test CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci"; mysql demirtas_test < schema.sql; DB_NAME=demirtas_test php tests/stok_test.php`
 - Satış zinciri HTTP testi (4 rol, `_test` veritabanına bağlı sunucuda): `DB_NAME=demirtas_test php -S 127.0.0.1:8082 -t public public/index.php` + `php tests/satis_http.php`
+- Yönetim ekranları HTTP testi (ürün/cari/mal kabul/ödeme/kullanıcı/parola/PDF/CSV; 4 rol): `php tests/yonetim_http.php` (aynı ortam değişkenleri)
 - Güvenlik testleri (sunucu açıkken): `BASE_URL=... PW_PATRON=... PW_MUHASEBE=... PW_DEPO=... PW_SATISCI=... php tests/guvenlik_http.php`
 
 ## Mimari kararlar
@@ -59,14 +60,33 @@ Müşteriye bırakılan sorular: atanmamış müşterilerin hangi personele devr
 
 ## Bitiremediğimiz veya yarım kalan kısımlar
 Her şey tamamlanmadı; yapılmayanları ve sınırları saklamadan yazıyoruz.
-- **Fatura iptali / iade faturası yok.** Hatalı kesilen faturanın sistem içinden geri alınması yapılmadı.
+- **Satış iadesi (alacak dekontu) ve fatura iptali var; e-İade belgesi (UBL iade faturası XML'i) üretilmez.** İade, sistem içi belgedir (IAD-…): stoğa geri girer, cariye alacak yazılır. İadesi yapılan fatura iptal edilemez. Hatalı fatura iptal edilir (silinmez; cariye ters kayıt, irsaliyeler yeniden faturalanabilir). Faturaya mahsup edilmiş tahsilat varsa mahsup negatif satırla geri alınır ve tutar avansa döner; müşteriye kısmi iade için ayrı bir iade faturası akışı yapılmadı.
 - **e-Fatura:** XML üretilir ve GİB'in resmî UBL-TR 1.2.1 şemasına (XSD) karşı doğrulanmıştır; ancak mali mühür imzası, özel entegratör bağlantısı, Schematron iş kuralı denetimi, GİB test ortamına yükleme ve e-Arşiv **yoktur**.
 - **30 günlük grafik yalnızca beklenen tahsilattır** (açık fatura vadeleri + çek/senet vadeleri). Tedarikçi ödemelerinin vadesi verilmediği için çıkışlar modellenmedi; net nakit akışı değildir.
 - **Yapay zekâ asistanı canlıda kural tabanlı modda çalışır.** Claude ile cevap üreten kod yazıldı ve sahte API ile test edildi, ancak canlıda API anahtarı tanımlı değil. Asistan her iki modda da salt okunurdur (ayrıntı aşağıda).
-- **EUR için kur ve TL toplamı yok;** EUR bakiyeler ayrı kalem. Tahsilat ekstresi için ayrı PDF üretilmez (tarayıcıdan yazdır/PDF).
-- **Ayrılan personelin müşterilerini toplu devreden ekran yok;** bu müşteriler atanmamış bırakıldı.
+- **EUR için kur ve TL toplamı yok;** EUR bakiyeler ayrı kalem.
+- **Tedarikçi faturası eşleştirmesi (3'lü eşleştirme: sipariş–mal kabul–fatura) yoktur;** satın alma siparişine karşı mal kabul vardır, ama tedarikçinin kestiği fatura sisteme ayrıca işlenmez (mal kabulde tedarikçi hesabına yazılan tutar sipariş fiyatından gelir). Alış maliyeti ürün kartındaki güncel alış fiyatıdır (kârlılık raporu bu yüzden tahmindir).
+- **Tutar sınırı ve KDV:** tek satır veya belge ara toplamı en çok 30.000.000 TL olabilir (tam sayı taşmasını önlemek için; aşılırsa anlaşılır hata verir). KDV oranları 1, 10 ve 20'dir; %0 (istisna/ihracat) desteklenmez.
+- **Kasa/banka yeni açılmıştır:** hesap bakiyeleri yalnızca hesap seçilerek girilen tahsilat/ödemelerden ve açılış bakiyesinden oluşur; eski kayıtlar geriye dönük hesaba işlenmez. Banka mutabakatı (ekstre eşleştirme), çoklu para birimli hesap ve nakit akışı raporuyla bağlantı yoktur.
 - **Canlıda veritabanı tetikleyicisi kurulamadı** (ücretsiz hosting yetkisi vermiyor); işlem kaydının değişmezliği hash zinciriyle sağlanır, ayrıntı "Canlı yayın" bölümünde.
 - **Mobil uygulamada** `usesCleartextTraffic` ayarı yerel deneme için açık kalmıştır; canlı sunucu HTTPS'tir ve üretimde kapatılmalıdır.
+
+## Yönetim ekranları (kod/ekran tarafında sonradan eklenenler)
+- **Ürün kartı** (`/urunler/yeni`, `/urunler/duzenle`): stok kodu, ad, kategori, temel birim, alış/satış fiyatı, KDV, kritik stok, barkod (8-14 hane, tekil), ana tedarikçi, pasife alma, alt birim çevrimi. Yetki: patron + depo. Stok miktarı karttan değişmez; yalnızca hareketle değişir.
+- **Yeni cari** (`/cariler/yeni`): kod otomatik (M0001 / T0001…), risk limiti başta "tanımsız".
+- **Satışçılar** (`/satiscilar`, yalnız patron): dönem bazlı satışçı performansı (müşteri, sipariş, fatura, tahsilat, açık bakiye) ve müşteri toplu devri. **Parola değişince** o kullanıcının diğer cihazlardaki oturumları kapanır.
+- **Mal kabul** (`/stok/kabul`): `alis` stok hareketi; tedarikçi + birim fiyat girilirse KDV dahil tutar tedarikçi hesabına yazılır. **Tedarikçiye ödeme** (`/cariler/odeme`): tedarikçi hesabına borç yazar. Çift gönderim anahtarla engellenir. **Satın alma siparişi** (`/satin-alma`, `/mal-kabul`): çok kalemli sipariş, kısmi teslim, bekleyen mal kabul listesi (gecikenler işaretlenir), barkod/kod/ad ile ürün arama, kritik stoktan sipariş önerisi; stok ve tedarikçi hesabı yalnızca mal kabulde yazılır. Canlıda `migrations/2026-12-satin-alma.sql` bir kez çalıştırılmalıdır.
+- **Cari ekstre PDF** (`/cariler/ekstre?...&bicim=pdf`): sunucuda, bağımlılıksız (`src/Services/Pdf.php`); Türkçe harfler standart fontun `/Differences` kodlamasıyla.
+- **Patron paneli:** günlük/aylık tahsilat ve ürün bazında kârlılık (gelir = iskontolu matrah, maliyet = miktar × güncel alış fiyatı).
+- **Kullanıcı yönetimi** (`/kullanicilar`, yalnızca patron) ve **parola değiştirme** (`/parola`, herkes): parola en az 10 karakter, harf+rakam, kullanıcı adını içermez; son aktif patron kapatılamaz; kimse kendi rolünü değiştiremez; parola/hash denetim kaydına yazılmaz.
+- **Fatura iptali** (`/faturalar/iptal`, patron): `fatura_iptal` tablosu; **canlıda bir kez `migrations/2026-12-fatura-iptal.sql` çalıştırılmalıdır.**
+- **CSV dışa aktarma** (`/stok/csv`, `/cariler/csv`): Excel'de doğrudan açılır, formül enjeksiyonuna karşı hücreler temizlenir.
+- **Sayı girişi:** Türkçe kural; virgül ondalık, nokta binlik (`10.000` = on bin, `12,5` = on iki buçuk). `1,234,5` gibi belirsiz yazımlar reddedilir.
+
+- **Ürün stok ekstresi** (`/stok/hareket?urun=…`): tarih aralığı + depo filtresi, açılış/giriş/çıkış/kapanış bakiyesi, yürüyen bakiye, CSV. **Satış iadeleri listesi** (`/iadeler`): iade no, fatura, müşteri, neden, tutar; arama + tarih filtresi.
+- **Tedarikçi ödemesi geçmişi ve iptali** (`/cariler/odeme`): son ödemeler listelenir; patron hatalı ödemeyi neden yazarak iptal eder (satır silinmez, tedarikçi hesabına ters kayıt, işlem kaydı). Canlıda `migrations/2026-12-odeme-iptal.sql` bir kez çalıştırılmalıdır.
+- **Ürün fiyat geçmişi** (ürün kartının altı): alış/satış fiyatı her değiştiğinde eski → yeni, tarih ve değiştiren kullanıcı. `migrations/2026-12-fiyat-gecmisi.sql` bir kez çalıştırılmalıdır. (Geçmiş bu özellik açıldıktan sonraki değişiklikleri kapsar.)
+- **Kasa ve banka** (`/kasa`, patron + muhasebe): kasa/banka hesapları, tahsilat ve tedarikçi ödemesinde hesap seçimi, hesap ekstresi (CSV), hesaplar arası virman, hesap açma (yalnız patron). Çek/senet tahsil edilince hesaba girer; karşılıksız çek hesaba hiç girmez; ödeme iptali ters kayıtla hesabı geri düzeltir; kasa türü hesap eksiye düşemez. `migrations/2026-12-kasa-banka.sql` bir kez çalıştırılmalıdır.
 
 ## Stok modülü notları
 - Stok `stok_hareketleri` toplamıdır. Transfer = kaynakta çıkış + hedefte giriş, tek transaction; ürün satırı `FOR UPDATE` ile kilitlenir (eşzamanlı işlemde eksi stok oluşmaz).
@@ -80,8 +100,8 @@ Her şey tamamlanmadı; yapılmayanları ve sınırları saklamadan yazıyoruz.
 - Risk: bakiye + faturalanmamış açık sipariş (**onay bekleyenler dahil**, iptaller hariç) + yeni sipariş > limit ise sipariş "onay bekliyor"; yalnızca patron onaylar. Onay bekleyen siparişi dahil etmemizin nedeni: bekleyen büyük bir siparişin yanından küçük siparişlerin limiti sessizce geçmesini önlemek. Bedeli: onay bekleyen sipariş varken müşterinin yeni siparişleri de onaya düşer; patron bekleyeni onaylar ya da iptal eder. Bir sipariş her durumda yalnızca bir kez sayılır. Limit tanımsızsa her sipariş onay ister; "limitsiz" işaretliyse istemez. Engelli cariye sipariş girilemez.
 - Stok irsaliyede düşer, cari borç faturada yazılır. Kısmi sevkiyat serbest; yetersiz stokta irsaliyenin tamamı geri alınır.
 - Bir fatura yalnızca aynı siparişin irsaliyelerinden oluşur. Fatura numarası boşluksuz sıralıdır.
-- Tahsilat en eski vadeli faturadan başlayarak mahsup edilir; fazlası avans. Çek/senet için vade ve evrak no zorunlu; karşılıksız çıkarsa cari yeniden borçlanır, mahsuplar negatif satırla geri alınır (hiçbir kayıt silinmez).
-- Henüz yok (bilinen eksikler): fatura iptali/iade faturası, farklı para birimi (EUR) için kur, tahsilat ekstresi PDF.
+- Tahsilat en eski vadeli faturadan başlayarak mahsup edilir; fazlası avans olarak kalır ve sonradan fatura kesilince otomatik (en eski vadeden başlayarak) mahsup edilir. Çek/senet için vade ve evrak no zorunlu; karşılıksız çıkarsa cari yeniden borçlanır, mahsuplar negatif satırla geri alınır (hiçbir kayıt silinmez).
+- Henüz yok (bilinen eksikler): iade için e-belge (UBL iade XML'i), farklı para birimi (EUR) için kur, tahsilat ekstresi PDF.
 
 ## Yönetim paneli notları
 - Yalnızca TRY toplanır; EUR ayrı kalem (kur uydurulmadı). Yaşlandırma yalnızca faturalar üzerindendir; eski sistemden gelen devir bakiyelerinin vadesi yoktur, ayrı notla gösterilir.

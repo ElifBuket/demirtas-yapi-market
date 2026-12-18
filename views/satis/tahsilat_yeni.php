@@ -3,7 +3,7 @@
 <form method="post" action="<?= e(url('/tahsilatlar/yeni')) ?>" class="form-blok">
   <?= csrf_field() ?><input type="hidden" name="anahtar" value="<?= e($anahtar) ?>">
   <label for="cari">Müşteri</label>
-  <select id="cari" name="cari_id" required>
+  <select id="cari" name="cari_id" required data-ara>
     <option value="">Seçin…</option>
     <?php $sec = (int)($deger['cari'] ?? $cari_sec); foreach ($cariler as $c): ?><option value="<?= (int)$c['id'] ?>"<?= $sec === (int)$c['id'] ? ' selected' : '' ?>><?= e($c['kod'] . ' · ' . $c['unvan'] . ' (bakiye ' . tl($c['bakiye']) . ')') ?></option><?php endforeach; ?>
   </select>
@@ -13,6 +13,7 @@
   <select id="yontem" name="yontem">
     <?php foreach (['nakit' => 'Nakit', 'havale' => 'Havale / EFT', 'kredi_karti' => 'Kredi kartı', 'cek' => 'Çek', 'senet' => 'Senet'] as $k => $ad): ?><option value="<?= e($k) ?>"<?= ($deger['yontem'] ?? '') === $k ? ' selected' : '' ?>><?= e($ad) ?></option><?php endforeach; ?>
   </select>
+  <?php $hesapEtiket = 'Girdiği hesap (çek/senet tahsil edilince girer)'; $hesapSecili = $deger['hesap'] ?? ($varsayilanHesap ?? null); include __DIR__ . '/../kasa/hesap_sec.php'; ?>
   <label for="vade">Vade tarihi (yalnızca çek/senet)</label>
   <input id="vade" name="vade" type="date" value="<?= e($deger['vade'] ?? '') ?>">
   <label for="evrak">Çek/senet numarası</label>

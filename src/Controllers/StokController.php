@@ -8,6 +8,7 @@ use App\Core\Db;
 use App\Core\Http;
 use App\Core\HttpException;
 use App\Core\View;
+use App\Services\{Alis, Hesap, IsHatasi};
 use App\Services\Birim;
 use App\Services\Stok;
 use App\Services\StokHatasi;
@@ -57,16 +58,64 @@ final class StokController
         ]);
     }
 
+    /** Tüm aktif ürünlerin depo bazında stok durumunu CSV indirir. */
+    public static function csv(): void
+    {
+        $depolar = Db::all('SELECT id, ad FROM depolar ORDER BY id');
+        $satirlar = (function () use ($depolar) {
+            foreach (Db::all('SELECT u.id, u.stok_kodu, u.ad, u.kategori, u.temel_birim, u.barkod, u.kritik_stok FROM urunler u WHERE u.aktif = 1 ORDER BY u.stok_kodu') as $u) {
+                $satir = [$u['stok_kodu'], $u['ad'], $u['kategori'], $u['temel_birim'], $u['barkod']];
+                $top = 0;
+                foreach ($depolar as $d) { $m = Stok::seviye((int)$u['id'], (int)$d['id']); $top += $m; $satir[] = Birim::goster($m); }
+                $satir[] = Birim::goster($top);
+                $satir[] = $u['kritik_stok'] === null ? '' : miktar((string)$u['kritik_stok']);
+                yield $satir;
+            }
+        })();
+        \App\Core\Csv::gonder('stok-' . date('Y-m-d') . '.csv', array_merge(['Stok kodu', 'Ürün', 'Kategori', 'Birim', 'Barkod'], array_column($depolar, 'ad'), ['Toplam', 'Kritik seviye']), $satirlar);
+    }
+
     public static function hareket(): void
     {
         $urun = self::urunBul((int)($_GET['urun'] ?? 0));
         $depolar = Db::all('SELECT id, kod, ad FROM depolar ORDER BY id');
         $seviyeler = [];
         foreach ($depolar as $d) $seviyeler[(int)$d['id']] = Stok::seviye($urun['id'], (int)$d['id']);
-        $satirlar = Db::all(
-            'SELECT h.id, h.tarih, d.ad AS depo, h.tur, h.miktar, h.aciklama FROM stok_hareketleri h JOIN depolar d ON d.id = h.depo_id
-             WHERE h.urun_id = ? ORDER BY h.tarih DESC, h.id DESC LIMIT 200', [$urun['id']]);
-        View::render('stok/hareket', ['baslik' => $urun['ad'], 'urun' => $urun, 'depolar' => $depolar, 'seviyeler' => $seviyeler, 'satirlar' => $satirlar]);
+
+        // Ürün ekstresi: tarih aralığı + depo; açılış bakiyesi, yürüyen bakiye, kapanış
+        $bit = self::tarihOku((string)($_GET['bit'] ?? '')) ?? date('Y-m-d');
+        $bas = self::tarihOku((string)($_GET['bas'] ?? '')) ?? date('Y-m-d', strtotime($bit . ' -90 days'));
+        if ($bas > $bit) [$bas, $bit] = [$bit, $bas];
+        $depoId = (int)($_GET['depo'] ?? 0);
+        if ($depoId !== 0 && !in_array($depoId, array_map('intval', array_column($depolar, 'id')), true)) $depoId = 0;
+        $dw = $depoId ? ' AND h.depo_id = ' . $depoId : '';
+
+        $acilis = Birim::fromDecimal((string)Db::value("SELECT COALESCE(SUM(h.miktar),0) FROM stok_hareketleri h WHERE h.urun_id = ? AND h.tarih < ?$dw", [$urun['id'], $bas]));
+        $ham = Db::all(
+            "SELECT h.id, h.tarih, d.ad AS depo, h.tur, h.miktar, h.aciklama FROM stok_hareketleri h JOIN depolar d ON d.id = h.depo_id
+             WHERE h.urun_id = ? AND h.tarih BETWEEN ? AND ?$dw ORDER BY h.tarih, h.id LIMIT 2001", [$urun['id'], $bas, $bit]);
+        $kesildi = count($ham) > 2000;
+        if ($kesildi) array_pop($ham);
+        $bakiye = $acilis; $giris = 0; $cikis = 0; $satirlar = [];
+        foreach ($ham as $h) {
+            $m = Birim::fromDecimal((string)$h['miktar']);
+            $bakiye += $m;
+            if ($m > 0) $giris += $m; else $cikis += -$m;
+            $satirlar[] = $h + ['milli' => $m, 'bakiye' => $bakiye];
+        }
+        $ozet = ['acilis' => $acilis, 'giris' => $giris, 'cikis' => $cikis, 'kapanis' => $bakiye];
+
+        if (($_GET['bicim'] ?? '') === 'csv') {
+            $csv = (function () use ($satirlar, $urun, $ozet) {
+                yield ['', '', 'Açılış bakiyesi', '', Birim::goster($ozet['acilis']), ''];
+                foreach ($satirlar as $s) yield [date('d.m.Y', strtotime($s['tarih'])), $s['depo'], $s['tur'], Birim::goster($s['milli']), Birim::goster($s['bakiye']), $s['aciklama']];
+                yield ['', '', 'Kapanış bakiyesi', '', Birim::goster($ozet['kapanis']), ''];
+            })();
+            \App\Core\Csv::gonder('stok-ekstre-' . $urun['stok_kodu'] . '-' . $bas . '_' . $bit . '.csv', ['Tarih', 'Depo', 'Hareket', 'Miktar (' . $urun['temel_birim'] . ')', 'Bakiye', 'Açıklama'], $csv);
+            return;
+        }
+        View::render('stok/hareket', ['baslik' => $urun['ad'], 'urun' => $urun, 'depolar' => $depolar, 'seviyeler' => $seviyeler, 'satirlar' => $satirlar,
+            'bas' => $bas, 'bit' => $bit, 'depoId' => $depoId, 'ozet' => $ozet, 'kesildi' => $kesildi]);
     }
 
     public static function transferForm(): void
@@ -91,6 +140,34 @@ final class StokController
         }
         flash_koy('basari', 'Transfer kaydedildi: ' . $miktarMetin . ' ' . $birim . ' ' . $urun['stok_kodu'] . '.');
         Http::redirect('/stok/hareket?urun=' . $urun['id']);
+    }
+
+    public static function kabulForm(): void { self::kabulCiz(self::urunBul((int)($_GET['urun'] ?? 0))); }
+
+    public static function kabul(): void
+    {
+        $urun = self::urunBul((int)($_POST['urun_id'] ?? 0));
+        $deger = ['depo' => (int)($_POST['depo'] ?? 0), 'birim' => (string)($_POST['birim'] ?? ''), 'miktar' => (string)($_POST['miktar'] ?? ''),
+            'tedarikci' => (int)($_POST['tedarikci'] ?? 0), 'fiyat' => trim((string)($_POST['fiyat'] ?? '')), 'belge_no' => trim((string)($_POST['belge_no'] ?? ''))];
+        try {
+            $milli = Stok::miktarTemele($urun, $deger['miktar'], $deger['birim']);
+            $f4 = null;
+            if ($deger['fiyat'] !== '') $f4 = Hesap::fiyatParse($deger['fiyat']) ?? throw new IsHatasi('Fiyat geçersiz. Örnek: 180,50');
+            $r = Alis::malKabul($urun['id'], $deger['depo'], $milli, $deger['tedarikci'] ?: null, $f4, date('Y-m-d'), (string)($_POST['anahtar'] ?? ''), $deger['belge_no'] ?: null, Auth::user());
+        } catch (StokHatasi | IsHatasi $e) { self::kabulCiz($urun, $e->getMessage(), $deger); return; }
+        flash_koy('basari', 'Mal kabul kaydedildi: ' . $deger['miktar'] . ' ' . $deger['birim'] . ' ' . $urun['stok_kodu'] . ($r['tutar'] > 0 ? '. Tedarikçi hesabına yazılan (KDV dahil): ' . Hesap::goster($r['tutar']) . ' TL.' : '.'));
+        Http::redirect('/stok/hareket?urun=' . $urun['id']);
+    }
+
+    private static function kabulCiz(array $urun, ?string $hata = null, array $deger = []): void
+    {
+        $depolar = Db::all('SELECT id, kod, ad FROM depolar ORDER BY id');
+        $seviyeler = [];
+        foreach ($depolar as $d) $seviyeler[(int)$d['id']] = Stok::seviye($urun['id'], (int)$d['id']);
+        $urun['tedarikci_cari_id'] = Db::value('SELECT tedarikci_cari_id FROM urunler WHERE id = ?', [$urun['id']]);
+        View::render('stok/kabul', ['baslik' => 'Mal kabul', 'urun' => $urun, 'depolar' => $depolar, 'seviyeler' => $seviyeler,
+            'birimler' => array_keys(Stok::birimler($urun)), 'hata' => $hata, 'deger' => $deger, 'anahtar' => bin2hex(random_bytes(16)),
+            'tedarikciler' => Db::all("SELECT id, unvan FROM cariler WHERE tip = 'tedarikci' ORDER BY unvan")], $hata ? 422 : 200);
     }
 
     public static function sayimForm(): void

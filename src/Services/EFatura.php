@@ -73,6 +73,7 @@ final class EFatura
         $f = Db::one('SELECT f.*, c.unvan, c.vkn, c.vkn_gecerli, c.il FROM faturalar f JOIN cariler c ON c.id = f.cari_id WHERE f.id = ?', [$faturaId]);
         if (!$f) return ['Fatura bulunamadı.'];
         $e = [];
+        if (Satis::iptalMi($faturaId)) $e[] = 'Bu fatura iptal edilmiş; XML üretilmez.';
         if ($f['para_birimi'] !== 'TRY') $e[] = 'Yalnızca TRY faturalar için XML üretilir (' . $f['para_birimi'] . ' için döviz kuru bilgisi sistemde yok).';
         if (!$f['vkn'] || !(int)$f['vkn_gecerli'] || !in_array(strlen((string)$f['vkn']), [10, 11], true)) $e[] = 'Müşterinin VKN/TCKN bilgisi eksik veya geçersiz (' . ($f['vkn'] ?: 'boş') . '): önce cari kartı düzeltilmeli.';
         if (!$f['il']) $e[] = 'Müşterinin il bilgisi boş.';

@@ -36,7 +36,7 @@ final class Ist {
 }
 function anahtarAl(Ist $i, string $yol): string { preg_match('/name="anahtar" value="([0-9a-f]{32})"/', $i->istek('GET', $yol)['govde'], $m); return $m[1] ?? ''; }
 
-foreach (['tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
+foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
 $satisciKart = (int)Db::value("SELECT satisci_id FROM kullanicilar WHERE kullanici_adi = 'satisci'");
 $baskaKart = (int)Db::value('SELECT id FROM satiscilar WHERE id <> ? LIMIT 1', [$satisciKart]);
 $cari = Db::insert("INSERT INTO cariler (kod, unvan, tip, risk_limiti, satisci_id) VALUES ('T1','Test Müşteri A.Ş.','musteri','1000.00',?)", [$satisciKart]);
@@ -120,6 +120,32 @@ $tid = (int)Db::value('SELECT id FROM tahsilatlar');
 $M->gonder('/tahsilatlar?durum=portfoyde', '/tahsilatlar/karsiliksiz', ['id' => $tid]);
 ok('karşılıksız: bakiye geri 960,00', Satis::bakiye($cari) === 96000 && Satis::faturaKalan($fid) === 96000);
 ok('depo tahsilat sayfasına giremez', $D->istek('GET', '/tahsilatlar/yeni')['kod'] === 403);
+
+// 5c) Satış iadesi (muhasebe siparis.onayla yetkisine sahip değilse patron kullanılır)
+$fkal = (int)Db::value('SELECT id FROM fatura_kalemleri WHERE fatura_id = ?', [$fid]);
+$fs = $P->istek('GET', "/faturalar/goster?id=$fid");
+ok('fatura sayfasında satış iadesi formu', $fs['kod'] === 200 && str_contains($fs['govde'], 'Satış iadesi (alacak dekontu)') && str_contains($fs['govde'], "name=\"miktar[$fkal]\""));
+ok('depo iade yapamaz (403)', $D->istek('POST', '/faturalar/iade', ['_csrf' => $D->csrf('/siparisler'), 'id' => $fid, 'anahtar' => str_repeat('c', 32), 'depo' => 1, 'neden' => 'deneme iadesi', 'miktar' => [$fkal => '1']])['kod'] === 403);
+$stok0 = (string)Db::value('SELECT COALESCE(SUM(miktar),0) FROM stok_hareketleri');
+$P->gonder("/faturalar/goster?id=$fid", '/faturalar/iade', ['id' => $fid, 'anahtar' => anahtarAl($P, "/faturalar/goster?id=$fid"), 'depo' => 1, 'neden' => 'x', 'miktar' => [$fkal => '1']]);
+ok('kısa neden reddedilir, iade yazılmaz', (int)Db::value('SELECT COUNT(*) FROM satis_iadeleri') === 0);
+$ak = anahtarAl($P, "/faturalar/goster?id=$fid");
+$fl = ['id' => $fid, 'anahtar' => $ak, 'depo' => 1, 'neden' => 'Hasarlı ürün iadesi', 'miktar' => [$fkal => '1']];
+$r = $P->gonder("/faturalar/goster?id=$fid", '/faturalar/iade', $fl);
+$P->gonder("/faturalar/goster?id=$fid", '/faturalar/iade', $fl);
+ok('iade kaydedildi (çift gönderimde tek kayıt)', (int)Db::value('SELECT COUNT(*) FROM satis_iadeleri') === 1 && $r['kod'] === 303);
+ok('iade 1 x 400 + %20 = 480,00', Db::value('SELECT toplam FROM satis_iadeleri') === '480.00');
+ok('iade sonrası bakiye 480,00 azaldı (960 -> 480)', Satis::bakiye($cari) === 48000 && Satis::faturaKalan($fid) === 48000);
+ok('iade stoğa girdi', (float)Db::value('SELECT COALESCE(SUM(miktar),0) FROM stok_hareketleri') === (float)$stok0 + 1.0);
+ok('fatura sayfası iade no gösterir', str_contains($P->istek('GET', "/faturalar/goster?id=$fid")['govde'], 'IAD-'));
+$r = $P->gonder("/faturalar/goster?id=$fid", '/faturalar/iade', ['id' => $fid, 'anahtar' => anahtarAl($P, "/faturalar/goster?id=$fid"), 'depo' => 1, 'neden' => 'Fazla iade denemesi', 'miktar' => [$fkal => '5']]);
+ok('fazla iade reddedilir', (int)Db::value('SELECT COUNT(*) FROM satis_iadeleri') === 1);
+
+$il = $P->istek('GET', '/iadeler');
+ok('iade listesi iadeyi gösterir', $il['kod'] === 200 && str_contains($il['govde'], 'IAD-') && str_contains($il['govde'], 'Hasarlı ürün iadesi') && str_contains($il['govde'], '480,00'));
+ok('iade listesi arama ve tarih filtresi', str_contains($P->istek('GET', '/iadeler?q=IAD-' . date('Y'))['govde'], 'IAD-') && str_contains($P->istek('GET', '/iadeler?q=zzyokzz')['govde'], 'bulunamadı') && str_contains($P->istek('GET', '/iadeler?bas=2099-01-01')['govde'], 'bulunamadı'));
+ok('iade listesi: muhasebe 200, depo 403', $M->istek('GET', '/iadeler')['kod'] === 200 && $D->istek('GET', '/iadeler')['kod'] === 403);
+ok('iade listesi: satışçı 403 (fatura yetkisi yok), geçersiz tarih çökmez', $S->istek('GET', '/iadeler')['kod'] === 403 && $P->istek('GET', "/iadeler?bas=abc&bit=%27")['kod'] === 200);
 
 // 5b) e-Fatura XML indirme
 ok('VKN yokken XML üretilmez (yönlendirme + hata)', $M->istek('GET', "/faturalar/xml?id=$fid")['kod'] === 303);

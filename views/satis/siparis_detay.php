@@ -1,3 +1,5 @@
+<p class="yazdirma-gizle"><button class="ikincil kucuk" type="button" data-yazdir>Yazdır</button></p>
+<h2 class="yazdirma-baslik"><?= e(\App\Core\Config::env('FIRMA_UNVAN', 'Demirtaş Yapı Market')) ?></h2>
 <?php
 $sevkEdilebilir = in_array($s['durum'], ['onayli', 'kismi_sevk'], true);
 $faturasizlar = array_values(array_filter($irsaliyeler, fn($i) => $i['fatura_id'] === null));

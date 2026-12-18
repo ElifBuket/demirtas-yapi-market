@@ -22,7 +22,7 @@ function hata(string $ad, callable $f, string $parca = ''): void {
 function esit(string $ad, mixed $a, mixed $b): void { ok($ad, $a === $b, var_export($a, true) . ' != ' . var_export($b, true)); }
 function yeniAnahtar(): string { return bin2hex(random_bytes(16)); }
 
-foreach (['stok_hareketleri', 'urun_birim_cevrim', 'urunler'] as $t) Db::run("DELETE FROM $t");
+foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler'] as $t) Db::run("DELETE FROM $t");
 function urun(string $kod, string $birim, ?string $kritik = null): int {
     return Db::insert("INSERT INTO urunler (stok_kodu, ad, kategori, temel_birim, kdv_orani, kritik_stok) VALUES (?,?,?,?,20,?)", [$kod, "Test $kod", 'Test', $birim, $kritik]);
 }
@@ -51,6 +51,10 @@ $ton = urun('T-DEMIR', 'kg'); cevrim($ton, 'ton', 1000, 1);
 $u = Stok::urun($ton);
 esit('2,5 ton → kg', Stok::miktarTemele($u, '2,5', 'ton'), 2500000);
 esit('kg temel', Stok::miktarTemele($u, '12,5', 'kg'), 12500);
+esit('birim büyük harf: TON', Stok::miktarTemele($u, '2,5', 'TON'), 2500000);
+esit('birim baş harf büyük: Ton', Stok::miktarTemele($u, '2,5', 'Ton'), 2500000);
+esit('birim KG / boşluklu', Stok::miktarTemele($u, '12,5', ' KG '), 12500);
+hata('olmayan birim yine reddedilir', fn() => Stok::miktarTemele($u, '1', 'Boy'), 'tanımlı değil');
 $sera = urun('T-SERA', 'm2'); cevrim($sera, 'kutu', 36, 25);
 esit('10 kutu → 14,4 m2', Stok::miktarTemele(Stok::urun($sera), '10', 'kutu'), 14400);
 $cim = urun('T-CIMENTO', 'torba'); cevrim($cim, 'palet', 40, 1);

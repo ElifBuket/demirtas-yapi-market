@@ -160,7 +160,8 @@ final class Api
                 if (!$u) throw new IsHatasi("Kalem $n: ürün bulunamadı veya pasif.");
                 if ($u['satis_fiyati'] === null) throw new IsHatasi("Kalem $n: {$u['stok_kodu']} için satış fiyatı tanımlı değil.");
                 $ud = ['id' => (int)$u['id'], 'stok_kodu' => $u['stok_kodu'], 'ad' => $u['ad'], 'temel_birim' => $u['temel_birim']];
-                try { $milli = Stok::miktarTemele($ud, trim((string)($kl['miktar'] ?? '')), trim((string)($kl['birim'] ?? '')) ?: $u['temel_birim']); }
+                // API sözleşmesi: miktar nokta-ondalıklıdır (mobil uygulama virgülü noktaya çevirir); bu yüzden "1.500" = 1,5. Binlik ayracı yok.
+                try { $milli = Stok::miktarTemele($ud, str_replace('.', ',', trim((string)($kl['miktar'] ?? ''))), trim((string)($kl['birim'] ?? '')) ?: $u['temel_birim']); }
                 catch (StokHatasi $e) { throw new IsHatasi("Kalem $n: " . $e->getMessage()); }
                 if (isset($gorulen[$u['id']])) { $satirlar[$gorulen[$u['id']]]['miktar'] += $milli; continue; } // aynı ürün iki kez eklenmişse birleştir
                 $gorulen[$u['id']] = count($satirlar);

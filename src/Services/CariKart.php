@@ -87,6 +87,44 @@ final class CariKart
         }
     }
 
+    /**
+     * Yeni cari açar (müşteri veya tedarikçi). Kod otomatik: müşteri M0001…, tedarikçi T0001…
+     * Risk limiti başlangıçta "tanımsız"dır (ilk sipariş patron onayına düşer); limiti yalnızca patron sonradan tanımlar.
+     * @return array{id:int, kod:string}
+     */
+    public static function olustur(array $g, array $kul): array
+    {
+        $tip = (string)($g['tip'] ?? '');
+        if (!in_array($tip, ['musteri', 'tedarikci'], true)) throw new IsHatasi('Cari türü seçin (müşteri veya tedarikçi).');
+        $pb = (string)($g['para_birimi'] ?? 'TRY');
+        if (!in_array($pb, ['TRY', 'EUR'], true)) throw new IsHatasi('Para birimi TRY veya EUR olmalı.');
+        $pdo = Db::pdo();
+        $pdo->beginTransaction();
+        try {
+            $onek = $tip === 'musteri' ? 'M' : 'T';
+            Db::run('INSERT INTO belge_sayaclari (tur, yil, son_no) VALUES (?,0,0) ON DUPLICATE KEY UPDATE son_no = son_no', [($tip === 'musteri' ? 'c_mus' : 'c_ted')]);
+            Db::value('SELECT son_no FROM belge_sayaclari WHERE tur = ? AND yil = 0 FOR UPDATE', [($tip === 'musteri' ? 'c_mus' : 'c_ted')]);
+            do {
+                Db::run('UPDATE belge_sayaclari SET son_no = son_no + 1 WHERE tur = ? AND yil = 0', [($tip === 'musteri' ? 'c_mus' : 'c_ted')]);
+                $kod = sprintf('%s%04d', $onek, (int)Db::value('SELECT son_no FROM belge_sayaclari WHERE tur = ? AND yil = 0', [($tip === 'musteri' ? 'c_mus' : 'c_ted')]));
+            } while (Db::value('SELECT 1 FROM cariler WHERE kod = ?', [$kod]) !== null);
+            $unvan = trim((string)($g['unvan'] ?? ''));
+            if ($unvan === '' || mb_strlen($unvan) > 200) throw new IsHatasi('Ünvan zorunlu (en çok 200 karakter).');
+            $id = Db::insert('INSERT INTO cariler (kod, unvan, tip, para_birimi, durum) VALUES (?,?,?,?,?)', [$kod, $unvan, $tip, $pb, 'aktif']);
+            $pdo->commit();
+        } catch (\Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+        // Kalan alanlar (VKN, telefon, e-posta, satışçı…) mevcut doğrulayıcıdan geçer; hata olursa kart açılmış olmaz.
+        try {
+            $g['durum'] = 'aktif'; $g['risk_mod'] = 'tanimsiz'; $g['risk_limiti'] = '';
+            self::guncelle($id, $g, ['rol' => 'patron'] + $kul);
+        } catch (\Throwable $e) {
+            Db::run('DELETE FROM cariler WHERE id = ?', [$id]);
+            throw $e;
+        }
+        Audit::log('ekle', 'cariler', (string)$id, null, ['kod' => $kod, 'unvan' => $unvan, 'tip' => $tip], 'Cari kartı açıldı: ' . $kod, $kul);
+        return ['id' => $id, 'kod' => $kod];
+    }
+
     private static function metin(mixed $v, int $max): ?string
     {
         $v = trim((string)$v);
@@ -115,7 +153,7 @@ final class CariKart
     public static function yaslandirma(int $cariId, string $bugun): array
     {
         $k = ['vadesi_gelmemis' => 0, 'g0_30' => 0, 'g31_60' => 0, 'g61_90' => 0, 'g90_ustu' => 0];
-        foreach (Db::all('SELECT f.vade_tarihi, f.toplam - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f WHERE f.cari_id = ?', [$cariId]) as $f) {
+        foreach (Db::all('SELECT f.vade_tarihi, f.toplam - COALESCE((SELECT SUM(i.toplam) FROM satis_iadeleri i WHERE i.fatura_id = f.id), 0) - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f WHERE f.cari_id = ? AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id)', [$cariId]) as $f) {
             $kalan = Hesap::kurus((string)$f['kalan']);
             if ($kalan <= 0) continue;
             $gec = (int)((strtotime($bugun) - strtotime($f['vade_tarihi'])) / 86400);

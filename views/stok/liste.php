@@ -1,3 +1,4 @@
+<?php if (can('stok.goruntule')): ?><p><?php if (can('urun.yonet')): ?><a class="ana-dugme kucuk" href="<?= e(url('/urunler/yeni')) ?>">+ Yeni ürün</a> <a class="ikincil kucuk" href="<?= e(url('/stok/csv')) ?>">Excel/CSV indir</a><?php else: ?><a class="ikincil kucuk" href="<?= e(url('/stok/csv')) ?>">Excel/CSV indir</a><?php endif; ?></p><?php endif; ?>
 <form method="get" action="<?= e(url('/stok')) ?>" class="filtre" role="search">
   <label for="q">Ara</label>
   <input id="q" name="q" type="search" value="<?= e($q) ?>" placeholder="Ürün adı, stok kodu veya barkod" maxlength="60">
@@ -38,9 +39,11 @@
       <td class="islemler">
         <a href="<?= e(url('/stok/hareket?urun=' . (int)$s['id'])) ?>">Hareketler</a>
         <?php if (can('stok.duzenle')): ?>
+          <a href="<?= e(url('/stok/kabul?urun=' . (int)$s['id'])) ?>">Mal kabul</a>
           <a href="<?= e(url('/stok/transfer?urun=' . (int)$s['id'])) ?>">Transfer</a>
           <a href="<?= e(url('/stok/sayim?urun=' . (int)$s['id'])) ?>">Sayım</a>
         <?php endif; ?>
+        <?php if (can('urun.yonet')): ?><a href="<?= e(url('/urunler/duzenle?id=' . (int)$s['id'])) ?>">Kart</a><?php endif; ?>
       </td>
     </tr>
   <?php endforeach; ?>

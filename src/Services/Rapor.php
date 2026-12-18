@@ -18,9 +18,13 @@ final class Rapor
     {
         $ay = substr($bugun, 0, 7);
         $r = [];
-        $r['gunluk_satis'] = self::k(Db::value("SELECT COALESCE(SUM(toplam),0) FROM faturalar WHERE tarih = ? AND para_birimi = 'TRY'", [$bugun]));
-        $r['aylik_satis'] = self::k(Db::value("SELECT COALESCE(SUM(toplam),0) FROM faturalar WHERE tarih LIKE ? AND para_birimi = 'TRY'", [$ay . '-%']));
+        // Satış = kesilen (iptal olmayan) TRY faturalar − aynı gün yapılan satış iadeleri (alacak dekontları)
+        $iade = fn(string $kosul) => "COALESCE((SELECT SUM(i.toplam) FROM satis_iadeleri i JOIN faturalar fi ON fi.id = i.fatura_id WHERE fi.para_birimi = 'TRY' AND $kosul), 0)";
+        $r['gunluk_satis'] = self::k(Db::value("SELECT COALESCE(SUM(f.toplam),0) - " . $iade('i.tarih = ?') . " FROM faturalar f WHERE f.tarih = ? AND f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id)", [$bugun, $bugun]));
+        $r['aylik_satis'] = self::k(Db::value("SELECT COALESCE(SUM(f.toplam),0) - " . $iade('i.tarih LIKE ?') . " FROM faturalar f WHERE f.tarih LIKE ? AND f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id)", [$ay . '-%', $ay . '-%']));
         // Alacak: TRY müşteri bakiyeleri (yalnızca borçlu olanlar toplanır; alacaklı müşteri avans demektir, netlenmez)
+        $r['gunluk_tahsilat'] = self::k(Db::value("SELECT COALESCE(SUM(tutar),0) FROM tahsilatlar WHERE tarih = ? AND durum <> 'karsiliksiz'", [$bugun]));
+        $r['aylik_tahsilat'] = self::k(Db::value("SELECT COALESCE(SUM(tutar),0) FROM tahsilatlar WHERE tarih LIKE ? AND durum <> 'karsiliksiz'", [$ay . '-%']));
         $r['alacak'] = self::k(Db::value("SELECT COALESCE(SUM(b),0) FROM (SELECT SUM(h.borc)-SUM(h.alacak) AS b FROM cari_hareketler h JOIN cariler c ON c.id = h.cari_id WHERE c.tip='musteri' AND c.para_birimi='TRY' GROUP BY h.cari_id HAVING b > 0) t"));
         $r['alacak_eur'] = self::k(Db::value("SELECT COALESCE(SUM(b),0) FROM (SELECT SUM(h.borc)-SUM(h.alacak) AS b FROM cari_hareketler h JOIN cariler c ON c.id = h.cari_id WHERE c.tip='musteri' AND c.para_birimi='EUR' GROUP BY h.cari_id HAVING b > 0) t"));
         $r['avans'] = -self::k(Db::value("SELECT COALESCE(SUM(b),0) FROM (SELECT SUM(h.borc)-SUM(h.alacak) AS b FROM cari_hareketler h JOIN cariler c ON c.id = h.cari_id WHERE c.tip='musteri' AND c.para_birimi='TRY' GROUP BY h.cari_id HAVING b < 0) t"));
@@ -33,11 +37,37 @@ final class Rapor
         return $r;
     }
 
+    /**
+     * Ürün bazında kârlılık (TRY faturalar, [bas, bit] fatura tarihi). Gelir = kalem matrahı (iskontolar düşülmüş, KDV hariç);
+     * maliyet = satılan miktar × ürün kartındaki GÜNCEL alış fiyatı (geçmiş alış fiyatı tutulmadığı için bu bir tahmindir).
+     * Alış fiyatı tanımsız ürünlerde kâr hesaplanmaz (maliyet_var = false).
+     * @return list<array{urun_id:int, stok_kodu:string, ad:string, miktar:string, gelir:int, maliyet:?int, kar:?int, marj_bp:?int}>
+     */
+    public static function karlilik(string $bas, string $bit, int $limit = 20): array
+    {
+        $rows = Db::all("SELECT u.id, u.stok_kodu, u.ad, u.alis_fiyati, SUM(k.miktar - COALESCE((SELECT SUM(i.miktar) FROM satis_iade_kalemleri i WHERE i.fatura_kalem_id = k.id), 0)) AS miktar, SUM(k.matrah - COALESCE((SELECT SUM(i.matrah) FROM satis_iade_kalemleri i WHERE i.fatura_kalem_id = k.id), 0)) AS gelir
+            FROM fatura_kalemleri k JOIN faturalar f ON f.id = k.fatura_id JOIN urunler u ON u.id = k.urun_id
+            WHERE f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id) AND f.tarih BETWEEN ? AND ? GROUP BY u.id, u.stok_kodu, u.ad, u.alis_fiyati", [$bas, $bit]);
+        $out = [];
+        foreach ($rows as $r) {
+            $gelir = self::k($r['gelir']);
+            $maliyet = null; $kar = null; $marj = null;
+            if ($r['alis_fiyati'] !== null) {
+                $maliyet = Hesap::bolRound(Birim::fromDecimal((string)$r['miktar']) * Hesap::fiyatDb((string)$r['alis_fiyati']), 100000);
+                $kar = $gelir - $maliyet;
+                $marj = $gelir > 0 ? ($kar < 0 ? -Hesap::bolRound(-$kar * 10000, $gelir) : Hesap::bolRound($kar * 10000, $gelir)) : null;
+            }
+            $out[] = ['urun_id' => (int)$r['id'], 'stok_kodu' => $r['stok_kodu'], 'ad' => $r['ad'], 'miktar' => (string)$r['miktar'], 'gelir' => $gelir, 'maliyet' => $maliyet, 'kar' => $kar, 'marj_bp' => $marj];
+        }
+        usort($out, fn($a, $b) => ($b['kar'] ?? PHP_INT_MIN) <=> ($a['kar'] ?? PHP_INT_MIN) ?: strcmp($a['stok_kodu'], $b['stok_kodu']));
+        return array_slice($out, 0, $limit);
+    }
+
     /** Açık fatura kalanlarının vade yaşlandırması (bugüne göre gecikme günü). */
     public static function yaslandirma(string $bugun): array
     {
         $kovalar = ['vadesi_gelmemis' => 0, 'g0_30' => 0, 'g31_60' => 0, 'g61_90' => 0, 'g90_ustu' => 0];
-        $faturalar = Db::all("SELECT f.id, f.vade_tarihi, f.toplam - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f WHERE f.para_birimi = 'TRY'");
+        $faturalar = Db::all("SELECT f.id, f.vade_tarihi, f.toplam - COALESCE((SELECT SUM(i.toplam) FROM satis_iadeleri i WHERE i.fatura_id = f.id), 0) - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f WHERE f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id)");
         foreach ($faturalar as $f) {
             $kalan = self::k($f['kalan']);
             if ($kalan <= 0) continue;
@@ -67,7 +97,7 @@ final class Rapor
     public static function enCokAlanlar(string $bugun, int $gun = 30, int $n = 5): array
     {
         $bas = (new \DateTimeImmutable($bugun))->modify('-' . max(1, $gun) . ' days')->format('Y-m-d');
-        return Db::all("SELECT c.id, c.kod, c.unvan, SUM(f.toplam) AS toplam FROM faturalar f JOIN cariler c ON c.id = f.cari_id WHERE f.tarih > ? AND f.tarih <= ? AND f.para_birimi = 'TRY' GROUP BY c.id, c.kod, c.unvan ORDER BY toplam DESC LIMIT " . max(1, min(20, $n)), [$bas, $bugun]);
+        return Db::all("SELECT c.id, c.kod, c.unvan, SUM(f.toplam) AS toplam FROM faturalar f JOIN cariler c ON c.id = f.cari_id WHERE f.tarih > ? AND f.tarih <= ? AND f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id) GROUP BY c.id, c.kod, c.unvan ORDER BY toplam DESC LIMIT " . max(1, min(20, $n)), [$bas, $bugun]);
     }
 
     /**
@@ -86,7 +116,7 @@ final class Rapor
         }
         $son = array_key_last($gunler);
         $gecikmis = 0; $disi = 0;
-        foreach (Db::all("SELECT f.vade_tarihi, f.toplam - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f WHERE f.para_birimi = 'TRY'") as $f) {
+        foreach (Db::all("SELECT f.vade_tarihi, f.toplam - COALESCE((SELECT SUM(i.toplam) FROM satis_iadeleri i WHERE i.fatura_id = f.id), 0) - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id),0) AS kalan FROM faturalar f WHERE f.para_birimi = 'TRY' AND NOT EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id)") as $f) {
             $kalan = self::k($f['kalan']);
             if ($kalan <= 0) continue;
             if ($f['vade_tarihi'] < $bugun) $gecikmis += $kalan;

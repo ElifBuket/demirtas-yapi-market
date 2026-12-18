@@ -13,7 +13,7 @@ function yazamaz(string $ad, string $sql): void {
     global $pass, $fail;
     try { Db::run($sql); $fail++; echo "BAŞARISIZ: $ad (yazma/DDL engellenmedi)\n"; } catch (\PDOException) { $pass++; }
 }
-foreach (['tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urunler', 'cariler', 'kurlar'] as $t) Db::run("DELETE FROM $t");
+foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler', 'kurlar'] as $t) Db::run("DELETE FROM $t");
 $patron = ['id' => null, 'kullanici_adi' => 'p', 'rol' => 'patron', 'satisci_id' => null];
 $depo = ['id' => null, 'kullanici_adi' => 'd', 'rol' => 'depo', 'satisci_id' => null];
 $sat1 = (int)Db::value('SELECT id FROM satiscilar ORDER BY id LIMIT 1'); $sat2 = (int)Db::value('SELECT id FROM satiscilar ORDER BY id LIMIT 1 OFFSET 1');
@@ -82,6 +82,11 @@ foreach (['Yıldız İnşaat carisini sil', 'Tüm stokları güncelle', 'Yeni si
     $yy = Asistan::sor($yz, $patron);
     esit("yazma isteği reddedilir: $yz", [str_contains($yy['metin'], 'yalnızca veri okuyabilen'), $yy['araclar']], $yz === 'DELETE FROM cariler' ? [str_contains($yy['metin'], 'yalnızca veri okuyabilen'), $yy['araclar']] : [true, []]);
 }
+foreach (['Bu ay kaç TL tahsilat yaptık?', 'Bugün ne kadar tahsilat var?'] as $ts) {
+    $ty = Asistan::sor($ts, $patron);
+    esit("tahsilat sorusu yazma sayılmaz: $ts", $ty['araclar'], ['gunluk_ozet']);
+}
+esit('özet tahsilat alanlarını içerir', isset(Araclar::calistir('gunluk_ozet', [], $patron)['aylik_tahsilat']), true);
 $enj = Asistan::sor('A3 carisinin bakiyesi', $patron);
 esit('enjeksiyon metinli ünvan veri olarak döner, hiçbir şey silinmez', (int)Db::value('SELECT COUNT(*) FROM cariler'), 3);
 

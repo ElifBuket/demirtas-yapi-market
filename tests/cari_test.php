@@ -14,7 +14,7 @@ function hata(string $ad, callable $f, string $parca = ''): void {
     try { $f(); $fail++; echo "BAŞARISIZ: $ad (hata beklendi)\n"; }
     catch (IsHatasi $e) { if ($parca === '' || str_contains($e->getMessage(), $parca)) $pass++; else { $fail++; echo "BAŞARISIZ: $ad [mesaj: {$e->getMessage()}]\n"; } }
 }
-foreach (['tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urunler', 'cariler', 'kurlar'] as $t) Db::run("DELETE FROM $t");
+foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler', 'kurlar'] as $t) Db::run("DELETE FROM $t");
 $patron = ['id' => null, 'kullanici_adi' => 'p', 'rol' => 'patron'];
 $muh = ['id' => null, 'kullanici_adi' => 'm', 'rol' => 'muhasebe'];
 

@@ -11,7 +11,7 @@
   <tbody>
   <?php foreach ($satirlar as $f): $gecikti = (float)$f['kalan'] > 0 && $f['vade_tarihi'] < date('Y-m-d'); ?>
     <tr>
-      <td class="kod"><a href="<?= e(url('/faturalar/goster?id=' . (int)$f['id'])) ?>"><?= e($f['belge_no']) ?></a></td>
+      <td class="kod"><a href="<?= e(url('/faturalar/goster?id=' . (int)$f['id'])) ?>"><?= e($f['belge_no']) ?></a><?= !empty($f['iptal']) ? ' <span class="rozet engelli">İptal</span>' : '' ?></td>
       <td><?= e(date('d.m.Y', strtotime($f['tarih']))) ?></td>
       <td><?= e(date('d.m.Y', strtotime($f['vade_tarihi']))) ?><?= $gecikti ? ' <span class="rozet engelli">Gecikmiş</span>' : '' ?></td>
       <td><?= e($f['unvan']) ?></td>

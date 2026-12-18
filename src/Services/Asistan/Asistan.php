@@ -54,7 +54,7 @@ final class Asistan
     public static function yazmaIstegi(string $soru): bool
     {
         $n = ' ' . \Norm::ascii($soru) . ' ';
-        foreach (self::YAZMA_KOKLERI as $k) if (str_contains($n, $k)) return true;
+        foreach (self::YAZMA_KOKLERI as $k) if (str_contains($n, ' ' . $k)) return true; // kelime başında ara: "tahsilat" içindeki "sil" yazma isteği sayılmaz
         return false;
     }
 }

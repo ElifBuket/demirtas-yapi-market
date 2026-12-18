@@ -25,11 +25,28 @@ final class Auth
         self::$loaded = true;
         $id = $_SESSION['kullanici_id'] ?? null;
         if (!is_int($id)) return self::$user = null;
-        $u = Db::one('SELECT id, kullanici_adi, ad_soyad, rol, satisci_id FROM kullanicilar WHERE id = ? AND aktif = 1', [$id]);
+        $u = Db::one('SELECT id, kullanici_adi, ad_soyad, rol, satisci_id, parola_hash FROM kullanicilar WHERE id = ? AND aktif = 1', [$id]);
+        // Parola değiştirilince (kendisi ya da patron) eski parolayla açılmış diğer oturumlar düşer.
+        if ($u !== null && !hash_equals(self::parolaImzasi($u['parola_hash']), (string)($_SESSION['parola_imza'] ?? ''))) $u = null;
         if ($u === null) {
-            unset($_SESSION['kullanici_id']);
+            unset($_SESSION['kullanici_id'], $_SESSION['parola_imza']);
+            return self::$user = null;
         }
+        unset($u['parola_hash']);
         return self::$user = $u;
+    }
+
+    private static function parolaImzasi(string $hash): string
+    {
+        return hash('sha256', 'oturum|' . $hash);
+    }
+
+    /** Parolasını değiştiren kullanıcının kendi oturumu açık kalsın diye imzayı yeniler. */
+    public static function oturumImzasiYenile(int $id): void
+    {
+        $h = Db::value('SELECT parola_hash FROM kullanicilar WHERE id = ?', [$id]);
+        if (is_string($h)) $_SESSION['parola_imza'] = self::parolaImzasi($h);
+        self::$loaded = false; self::$user = null;
     }
 
     public static function check(): bool
@@ -101,6 +118,7 @@ final class Auth
         if (password_needs_rehash($row['parola_hash'], defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT)) {
             Db::run('UPDATE kullanicilar SET parola_hash = ? WHERE id = ?', [self::hashPassword($password), $row['id']]);
         }
+        self::oturumImzasiYenile((int)$row['id']);
         Db::run('UPDATE kullanicilar SET son_giris = NOW() WHERE id = ?', [$row['id']]);
         Audit::log('giris', 'kullanicilar', $row['id'], null, null, 'Giriş yapıldı');
         return null;

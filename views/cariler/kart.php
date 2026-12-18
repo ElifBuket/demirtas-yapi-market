@@ -11,6 +11,7 @@ $musteri = $c['tip'] === 'musteri';
 <div class="aksiyonlar">
   <a class="ikincil" href="<?= e(url('/cariler/ekstre?id=' . (int)$c['id'])) ?>">Ekstre</a>
   <?php if (can('cari.duzenle')): ?><a class="ikincil" href="<?= e(url('/cariler/duzenle?id=' . (int)$c['id'])) ?>">Düzenle</a><?php endif; ?>
+  <?php if (can('tahsilat.gir') && $c['tip'] === 'tedarikci'): ?><a class="ikincil" href="<?= e(url('/cariler/odeme?id=' . (int)$c['id'])) ?>">Ödeme yap</a><?php endif; ?>
   <?php if (can('tahsilat.gir') && $c['tip'] === 'musteri'): ?><a class="ikincil" href="<?= e(url('/tahsilatlar/yeni?cari=' . (int)$c['id'])) ?>">Tahsilat gir</a><?php endif; ?>
 </div>
 <div class="kartlar">

@@ -15,6 +15,7 @@ final class RaporController
             'baslik' => 'Yönetim paneli', 'bugun' => $bugun,
             'o' => Rapor::ozet($bugun), 'y' => Rapor::yaslandirma($bugun), 'devir' => Rapor::devirAlacak(),
             'borclular' => Rapor::enBorclular(5), 'alanlar' => Rapor::enCokAlanlar($bugun, 30, 5),
+            'karlilik' => Rapor::karlilik(date('Y-m-01'), $bugun), 'ay_basi' => date('Y-m-01'),
             'nakit' => Rapor::nakitAkisi($bugun, 30), 'gecikmis_cekler' => Rapor::gecikmisCekler($bugun),
         ]);
     }

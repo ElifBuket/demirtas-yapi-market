@@ -22,7 +22,9 @@ final class Kur
         $out = [];
         foreach ($x->Currency as $c) {
             $kod = (string)$c['CurrencyCode'];
-            $f = Hesap::fiyatParse(str_replace(',', '.', trim((string)$c->ForexSelling)));
+            // TCMB nokta-ondalıklı yazar ("36.6789"); binlik ayracı yoktur, bu yüzden Türkçe girişten ayrı ayrıştırılır.
+            $ham = trim((string)$c->ForexSelling);
+            $f = preg_match('/^(\d{1,5})\.(\d{1,4})$/', $ham, $m) ? (int)$m[1] * 10000 + (int)str_pad($m[2], 4, '0') : null;
             if (in_array($kod, ['EUR', 'USD'], true) && $f !== null && $f > 0) $out[$kod] = $f;
         }
         if (!$out) throw new IsHatasi('TCMB yanıtında EUR/USD kuru bulunamadı.');

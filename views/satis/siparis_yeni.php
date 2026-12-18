@@ -4,7 +4,7 @@
   <?= csrf_field() ?>
   <input type="hidden" name="anahtar" value="<?= e($anahtar) ?>">
   <label for="cari">Müşteri</label>
-  <select id="cari" name="cari_id" required>
+  <select id="cari" name="cari_id" required data-ara>
     <option value="">Seçin…</option>
     <?php foreach ($cariler as $c): ?><option value="<?= (int)$c['id'] ?>"<?= (int)($deger['cari'] ?? 0) === (int)$c['id'] ? ' selected' : '' ?>><?= e($c['kod'] . ' · ' . $c['unvan']) ?></option><?php endforeach; ?>
   </select>

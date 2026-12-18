@@ -22,7 +22,7 @@ final class Satis
         if (!preg_match('/^[0-9a-f]{32}$/', $a)) throw new IsHatasi('İşlem anahtarı geçersiz. Sayfayı yenileyip tekrar deneyin.');
     }
 
-    private static function belgeNo(string $tur, string $onek, string $tarih): string
+    public static function belgeNo(string $tur, string $onek, string $tarih): string
     {
         $yil = (int)substr($tarih, 0, 4);
         Db::run('INSERT INTO belge_sayaclari (tur, yil, son_no) VALUES (?,?,0) ON DUPLICATE KEY UPDATE son_no = son_no', [$tur, $yil]);
@@ -249,7 +249,72 @@ final class Satis
                 Db::run("UPDATE siparisler SET durum = 'faturalandi' WHERE id = ?", [$siparisId]);
             }
             Audit::log('ekle', 'faturalar', (string)$fid, null, ['belge_no' => $no, 'toplam' => Hesap::dec($b['toplam'])], 'Fatura kesildi, cari borçlandırıldı', $kul);
-            return ['id' => $fid, 'belge_no' => $no, 'toplam' => $b['toplam']];
+            $avans = self::avansMahsup((int)$cari['id'], $kul);
+            return ['id' => $fid, 'belge_no' => $no, 'toplam' => $b['toplam'], 'avans_mahsup' => $avans];
+        });
+    }
+
+    public static function iptalMi(int $faturaId): bool
+    {
+        return Db::value('SELECT 1 FROM fatura_iptal WHERE fatura_id = ?', [$faturaId]) !== null;
+    }
+
+    /**
+     * Müşterinin henüz hiçbir faturaya mahsup edilmemiş tahsilat (avans) tutarlarını, en eski vadeli açık faturalardan başlayarak mahsup eder.
+     * Cari satırı kilitli bir işlem içinde çağrılır. Yeni cari hareket yazılmaz (bakiye zaten net); yalnızca tahsilat_dagitim satırı eklenir.
+     * @return int mahsup edilen toplam, kuruş
+     */
+    public static function avansMahsup(int $cariId, array $kul): int
+    {
+        $avanslar = [];
+        foreach (Db::all("SELECT t.id, t.belge_no, t.tutar - COALESCE(SUM(d.tutar), 0) AS kalan FROM tahsilatlar t LEFT JOIN tahsilat_dagitim d ON d.tahsilat_id = t.id WHERE t.cari_id = ? AND t.durum <> 'karsiliksiz' GROUP BY t.id, t.belge_no, t.tutar ORDER BY t.tarih, t.id", [$cariId]) as $r) {
+            $k = Hesap::kurus((string)$r['kalan']);
+            if ($k > 0) $avanslar[] = ['id' => (int)$r['id'], 'no' => $r['belge_no'], 'kalan' => $k];
+        }
+        if (!$avanslar) return 0;
+        $toplam = 0; $ozet = [];
+        foreach (Db::all('SELECT id, belge_no FROM faturalar WHERE cari_id = ? ORDER BY vade_tarihi, id', [$cariId]) as $f) {
+            $acik = self::faturaKalan((int)$f['id']);
+            foreach ($avanslar as &$a) {
+                if ($acik <= 0) break;
+                if ($a['kalan'] <= 0) continue;
+                $m = min($acik, $a['kalan']);
+                Db::run('INSERT INTO tahsilat_dagitim (tahsilat_id, fatura_id, tutar) VALUES (?,?,?)', [$a['id'], $f['id'], Hesap::dec($m)]);
+                $a['kalan'] -= $m; $acik -= $m; $toplam += $m;
+                $ozet[] = $a['no'] . '→' . $f['belge_no'] . ': ' . Hesap::dec($m);
+            }
+            unset($a);
+        }
+        if ($toplam > 0) Audit::log('degistir', 'tahsilat_dagitim', (string)$cariId, null, ['mahsup' => Hesap::dec($toplam)], 'Avans faturaya mahsup edildi (' . mb_substr(implode('; ', $ozet), 0, 150) . ')', $kul);
+        return $toplam;
+    }
+
+    /**
+     * Faturayı iptal eder (silmez): cariye ters kayıt yazılır, irsaliyeler yeniden faturalanabilir hale gelir, kayıt işlem kaydına düşer.
+     * Faturaya mahsup edilmiş tahsilat varsa mahsup geri alınır ve tutar müşterinin avansına döner.
+     */
+    public static function faturaIptal(int $faturaId, string $neden, string $tarih, array $kul): void
+    {
+        self::tarihKontrol($tarih);
+        $neden = trim($neden);
+        if (mb_strlen($neden) < 5 || mb_strlen($neden) > 200) throw new IsHatasi('İptal nedeni yazın (5-200 karakter).');
+        self::islem(function () use ($faturaId, $neden, $tarih, $kul) {
+            $f = Db::one('SELECT * FROM faturalar WHERE id = ? FOR UPDATE', [$faturaId]);
+            if (!$f) throw new IsHatasi('Fatura bulunamadı.');
+            if (self::iptalMi($faturaId)) throw new IsHatasi('Bu fatura zaten iptal edilmiş.');
+            if (Db::value('SELECT 1 FROM satis_iadeleri WHERE fatura_id = ?', [$faturaId]) !== null) throw new IsHatasi('İadesi yapılmış fatura iptal edilemez (iade zaten cari hesaba işlendi).');
+            Db::value('SELECT id FROM cariler WHERE id = ? FOR UPDATE', [$f['cari_id']]);
+            // Faturaya mahsup edilmiş tahsilat/avans varsa mahsup NEGATİF satırla geri alınır; tutar müşterinin avansına döner.
+            foreach (Db::all('SELECT tahsilat_id, SUM(tutar) AS t FROM tahsilat_dagitim WHERE fatura_id = ? GROUP BY tahsilat_id HAVING SUM(tutar) <> 0', [$faturaId]) as $d) {
+                Db::run('INSERT INTO tahsilat_dagitim (tahsilat_id, fatura_id, tutar) VALUES (?,?,?)', [$d['tahsilat_id'], $faturaId, '-' . ltrim((string)$d['t'], '-')]);
+            }
+            Db::run('INSERT INTO fatura_iptal (fatura_id, tarih, neden, kullanici_id) VALUES (?,?,?,?)', [$faturaId, $tarih, $neden, $kul['id'] ?? null]);
+            Db::run('INSERT INTO cari_hareketler (cari_id, tarih, tur, borc, alacak, aciklama, kaynak_key) VALUES (?,?,?,0,?,?,?)',
+                [$f['cari_id'], $tarih, 'duzeltme', $f['toplam'], 'Fatura iptali ' . $f['belge_no'] . ': ' . mb_substr($neden, 0, 100), 'fatura_iptal:' . $faturaId]);
+            Db::run('UPDATE irsaliyeler SET fatura_id = NULL WHERE fatura_id = ?', [$faturaId]);
+            Db::run('UPDATE siparisler SET faturalanan_toplam = faturalanan_toplam - ? WHERE id = ?', [$f['toplam'], $f['siparis_id']]);
+            Db::run("UPDATE siparisler SET durum = 'sevk_edildi' WHERE id = ? AND durum = 'faturalandi'", [$f['siparis_id']]);
+            Audit::log('degistir', 'faturalar', (string)$faturaId, ['durum' => 'gecerli'], ['durum' => 'iptal', 'neden' => mb_substr($neden, 0, 200)], 'Fatura iptal edildi: ' . $f['belge_no'], $kul);
         });
     }
 
@@ -263,9 +328,11 @@ final class Satis
     /** Faturanın kalan (ödenmemiş) tutarı, kuruş. */
     public static function faturaKalan(int $faturaId): int
     {
+        if (self::iptalMi($faturaId)) return 0;
         $t = Hesap::kurus((string)Db::value('SELECT toplam FROM faturalar WHERE id = ?', [$faturaId]));
         $o = Hesap::kurus((string)Db::value('SELECT COALESCE(SUM(tutar),0) FROM tahsilat_dagitim WHERE fatura_id = ?', [$faturaId]));
-        return $t - $o;
+        $i = Hesap::kurus((string)Db::value('SELECT COALESCE(SUM(toplam),0) FROM satis_iadeleri WHERE fatura_id = ?', [$faturaId]));
+        return $t - $i - $o;
     }
 
     // ---------- 4. Tahsilat ----------
@@ -273,7 +340,7 @@ final class Satis
      * Tahsilat alır; cariyi alacaklandırır; tutarı en eski vadeli faturalardan başlayarak mahsup eder. Artan tutar avans olarak kalır.
      * @return array{id:int, belge_no:string, mahsup:int, avans:int}
      */
-    public static function tahsilatGir(int $cariId, int $tutar, string $yontem, string $tarih, ?string $vade, ?string $evrakNo, ?string $aciklama, string $anahtar, array $kul): array
+    public static function tahsilatGir(int $cariId, int $tutar, string $yontem, string $tarih, ?string $vade, ?string $evrakNo, ?string $aciklama, string $anahtar, array $kul, ?int $hesapId = null): array
     {
         self::anahtar($anahtar); self::tarihKontrol($tarih);
         if ($tutar <= 0) throw new IsHatasi('Tutar sıfırdan büyük olmalı.');
@@ -285,13 +352,14 @@ final class Satis
             if ($vade < $tarih) throw new IsHatasi('Vade tarihi tahsilat tarihinden önce olamaz.');
             if ($evrakNo === null || trim($evrakNo) === '') throw new IsHatasi('Çek/senet numarası zorunludur.');
         } else { $vade = null; }
-        return self::islem(function () use ($cariId, $tutar, $yontem, $tarih, $vade, $evrakNo, $aciklama, $anahtar, $kul, $vadeli) {
+        return self::islem(function () use ($cariId, $tutar, $yontem, $tarih, $vade, $evrakNo, $aciklama, $anahtar, $kul, $vadeli, $hesapId) {
             if (self::tekrar('tahsilatlar', 'tahsilat:' . $anahtar) !== null) throw new IsHatasi('Bu tahsilat zaten kaydedildi.');
             $cari = Db::one('SELECT id, tip FROM cariler WHERE id = ? FOR UPDATE', [$cariId]);
             if (!$cari || $cari['tip'] !== 'musteri') throw new IsHatasi('Müşteri bulunamadı.');
             $no = self::belgeNo('tahsilat', 'THS', $tarih);
-            $tid = Db::insert('INSERT INTO tahsilatlar (belge_no, cari_id, tarih, tutar, yontem, vade_tarihi, evrak_no, durum, aciklama, kaynak_key, olusturan_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                [$no, $cariId, $tarih, Hesap::dec($tutar), $yontem, $vade, $evrakNo ? mb_substr(trim($evrakNo), 0, 40) : null, $vadeli ? 'portfoyde' : 'alindi', $aciklama ? mb_substr($aciklama, 0, 150) : null, 'tahsilat:' . $anahtar, $kul['id'] ?? null]);
+            $tid = Db::insert('INSERT INTO tahsilatlar (belge_no, cari_id, tarih, tutar, yontem, vade_tarihi, evrak_no, durum, aciklama, kaynak_key, olusturan_id, hesap_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$no, $cariId, $tarih, Hesap::dec($tutar), $yontem, $vade, $evrakNo ? mb_substr(trim($evrakNo), 0, 40) : null, $vadeli ? 'portfoyde' : 'alindi', $aciklama ? mb_substr($aciklama, 0, 150) : null, 'tahsilat:' . $anahtar, $kul['id'] ?? null, $hesapId]);
+            if ($hesapId !== null && !$vadeli) Kasa::hareket($hesapId, $tarih, 'tahsilat', $tutar, 'Tahsilat ' . $no . ' (' . $yontem . ')', 'kasa_tahsilat:' . $tid, $tid);
             Db::run('INSERT INTO cari_hareketler (cari_id, tarih, tur, borc, alacak, aciklama, kaynak_key) VALUES (?,?,?,0,?,?,?)',
                 [$cariId, $tarih, 'tahsilat', Hesap::dec($tutar), 'Tahsilat ' . $no . ' (' . $yontem . ')', 'tahsilat:' . $tid]);
             $kalanTutar = $tutar;
@@ -312,9 +380,11 @@ final class Satis
     public static function cekTahsilEdildi(int $tahsilatId, array $kul): void
     {
         self::islem(function () use ($tahsilatId, $kul) {
-            $t = Db::one('SELECT id, durum FROM tahsilatlar WHERE id = ? FOR UPDATE', [$tahsilatId]);
+            $t = Db::one('SELECT id, durum, belge_no, tutar, hesap_id FROM tahsilatlar WHERE id = ? FOR UPDATE', [$tahsilatId]);
             if (!$t || $t['durum'] !== 'portfoyde') throw new IsHatasi('Bu kayıt portföyde bekleyen çek/senet değil.');
             Db::run("UPDATE tahsilatlar SET durum = 'tahsil_edildi' WHERE id = ?", [$tahsilatId]);
+            // Çek/senet para olarak ancak tahsil edilince hesaba girer
+            if ($t['hesap_id'] !== null) Kasa::hareket((int)$t['hesap_id'], date('Y-m-d'), 'tahsilat', Hesap::kurus((string)$t['tutar']), 'Çek/senet tahsil edildi ' . $t['belge_no'], 'kasa_tahsilat:' . $tahsilatId, $tahsilatId);
             Audit::log('degistir', 'tahsilatlar', (string)$tahsilatId, ['durum' => 'portfoyde'], ['durum' => 'tahsil_edildi'], 'Çek tahsil edildi', $kul);
         });
     }

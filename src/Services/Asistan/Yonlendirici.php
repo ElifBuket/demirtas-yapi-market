@@ -31,7 +31,7 @@ final class Yonlendirici
         }
         if (str_contains($n, 'kritik')) return self::araclaSor('kritik_stok', [], $kul);
         if (preg_match('/gecik|vadesi gec|vadesi ger/', $n)) return self::araclaSor('geciken_faturalar', [], $kul);
-        if (preg_match('/\b(bugun|ozet|ciro)\b|satis(lar)? (ne|kac)|aylik/', $n) && !preg_match('/sto[kg]/', $n)) return self::araclaSor('gunluk_ozet', [], $kul);
+        if (preg_match('/\b(bugun|ozet|ciro|tahsilat\w*)\b|satis(lar)? (ne|kac)|aylik|bu ay\b/', $n) && !preg_match('/sto[kg]/', $n)) return self::araclaSor('gunluk_ozet', [], $kul);
         $terim = self::terim($n);
         if ($terim === '') return Asistan::yanit("Ne sormak istediğinizi anlayamadım. Örnekler:\n• Kritik stokta ne var?\n• Geciken faturalar hangileri?\n• Bugünkü satış ne kadar?\n• Çimento stoğu kaç?\n• Yıldız İnşaat bakiyesi ne kadar?\n• S-2026-000001 siparişi hangi durumda?", null, 'kural', []);
         if (preg_match('/sto[kg]|depoda|kac (adet|torba|kg|ton|m)|kalan/', $n)) return self::araclaSor('stok_ara', ['sorgu' => $terim], $kul);

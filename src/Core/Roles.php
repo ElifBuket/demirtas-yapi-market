@@ -25,7 +25,7 @@ final class Roles
     public const ALL = [
         'panel.goruntule',
         'cari.goruntule', 'cari.duzenle',
-        'stok.goruntule', 'stok.duzenle',
+        'stok.goruntule', 'stok.duzenle', 'urun.yonet', 'satinalma.goruntule', 'satinalma.yonet',
         'siparis.goruntule', 'siparis.olustur', 'siparis.onayla', 'fatura.goruntule',
         'fatura.kes', 'tahsilat.gir',
         'rapor.goruntule', 'asistan.kullan',
@@ -35,11 +35,11 @@ final class Roles
     private const MATRIX = [
         self::PATRON => self::ALL,
         self::MUHASEBE => [
-            'panel.goruntule', 'cari.goruntule', 'cari.duzenle', 'stok.goruntule',
+            'panel.goruntule', 'cari.goruntule', 'cari.duzenle', 'stok.goruntule', 'satinalma.goruntule',
             'siparis.goruntule', 'fatura.goruntule', 'fatura.kes', 'tahsilat.gir', 'rapor.goruntule', 'asistan.kullan',
         ],
         self::DEPO => [
-            'panel.goruntule', 'stok.goruntule', 'stok.duzenle', 'siparis.goruntule', 'asistan.kullan',
+            'panel.goruntule', 'stok.goruntule', 'stok.duzenle', 'urun.yonet', 'satinalma.goruntule', 'satinalma.yonet', 'siparis.goruntule', 'asistan.kullan',
         ],
         self::SATISCI => [
             'panel.goruntule', 'cari.goruntule', 'stok.goruntule', 'siparis.goruntule', 'siparis.olustur', 'asistan.kullan',

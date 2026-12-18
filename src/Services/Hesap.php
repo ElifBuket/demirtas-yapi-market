@@ -16,6 +16,8 @@ namespace App\Services;
 final class Hesap
 {
     public const KDV_ORANLARI = [1, 10, 20];
+    /** Tek satır / belge ara toplamı üst sınırı (kuruş): 30.000.000 TL. Daha büyüğünde tam sayı taşması olur. */
+    public const BELGE_ENFAZLA = 3_000_000_000;
 
     /** a / b, yarım yukarı yuvarlanmış (a >= 0, b > 0). */
     public static function bolRound(int $a, int $b): int
@@ -25,12 +27,51 @@ final class Hesap
         return intdiv(2 * $a + $b, 2 * $b);
     }
 
+    /**
+     * Kullanıcının yazdığı sayıyı "1234.56" biçimine (nokta ondalık, binlik yok) çevirir; anlaşılmazsa null.
+     * Türkçe kuralı: virgül ondalıktır, nokta binlik ayracıdır.
+     *   "10.000" → 10000   "10.000,50" → 10000.50   "12,5" → 12.5   "12.5" → 12.5 (tek nokta + 3 haneden az: ondalık)
+     * "1.5000" gibi belirsiz yazımlar ve "1,234,5" gibi bozuk gruplamalar reddedilir (yanlış tutar kaydetmektense hata verilir).
+     */
+    public static function sayiNormalize(string $s): ?string
+    {
+        $s = trim($s);
+        if ($s === '' || !preg_match('/^-?[\d.,]+$/', $s)) return null;
+        $neg = $s[0] === '-' ? '-' : '';
+        $s = ltrim($s, '-');
+        if (substr_count($s, ',') > 1) return null;
+        if (str_contains($s, ',')) {
+            [$i, $f] = explode(',', $s, 2);
+            if (!preg_match('/^\d+$/', $f)) return null;
+            if (str_contains($i, '.')) {
+                if (!preg_match('/^\d{1,3}(\.\d{3})+$/', $i)) return null;
+                $i = str_replace('.', '', $i);
+            } elseif (!preg_match('/^\d+$/', $i)) return null;
+            return $neg . $i . '.' . $f;
+        }
+        if (str_contains($s, '.')) {
+            if (preg_match('/^0\.\d{1,4}$/', $s)) return $neg . $s;                                  // 0.001 / 0.5 (başı 0: ondalık)
+            if (preg_match('/^[1-9]\d{0,2}(\.\d{3})+$/', $s)) return $neg . str_replace('.', '', $s);   // 10.000 / 1.250.000
+            if (preg_match('/^\d+\.\d{1,2}$/', $s)) return $neg . $s;                              // 12.5 / 12.50
+            if (preg_match('/^\d+\.\d{4}$/', $s)) return $neg . $s;                                // DB metni 123.4500
+            return null;
+        }
+        return preg_match('/^\d+$/', $s) ? $neg . $s : null;
+    }
+
     /** "12,50" / "12.5" gibi TL metnini fiyat4'e çevirir (en çok 4 ondalık). Geçersizse null. */
     public static function fiyatParse(string $s): ?int
     {
-        $s = trim($s);
-        if (!preg_match('/^(\d{1,9})(?:[.,](\d{1,4}))?$/', $s, $m)) return null;
+        $s = self::sayiNormalize($s);
+        if ($s === null || !preg_match('/^(\d{1,9})(?:\.(\d{1,4}))?$/', $s, $m)) return null;
         return (int)$m[1] * 10000 + (int)str_pad($m[2] ?? '', 4, '0');
+    }
+
+    /** Kuruşlu tutar metni ("1.250,75") → kuruş; en çok 2 ondalık. Geçersizse null. */
+    public static function kurusParse(string $s): ?int
+    {
+        $f = self::fiyatParse($s);
+        return ($f === null || $f % 100 !== 0) ? null : intdiv($f, 100);
     }
 
     /** DECIMAL metni ("123.4500") → fiyat4 */
@@ -44,7 +85,8 @@ final class Hesap
     {
         $s = trim($s);
         if ($s === '') return 0;
-        if (!preg_match('/^(\d{1,3})(?:[.,](\d{1,2}))?$/', $s, $m)) return null;
+        $s = self::sayiNormalize($s);
+        if ($s === null || !preg_match('/^(\d{1,3})(?:\.(\d{1,2}))?$/', $s, $m)) return null;
         $bp = (int)$m[1] * 100 + (int)str_pad($m[2] ?? '', 2, '0');
         return $bp > 10000 ? null : $bp;
     }
@@ -75,7 +117,9 @@ final class Hesap
     public static function satir(int $miktarMilli, int $fiyat4, int $iskontoBp): array
     {
         if ($miktarMilli <= 0 || $fiyat4 < 0 || $iskontoBp < 0 || $iskontoBp > 10000) throw new \InvalidArgumentException('Geçersiz satır');
+        if ($fiyat4 > 0 && $miktarMilli > intdiv(PHP_INT_MAX, $fiyat4)) throw new IsHatasi('Satır tutarı çok büyük: miktar veya fiyatı kontrol edin.');
         $brut = self::bolRound($miktarMilli * $fiyat4, 100000);
+        if ($brut > self::BELGE_ENFAZLA) throw new IsHatasi('Satır tutarı çok büyük (en çok 30.000.000 TL): miktar veya fiyatı kontrol edin.');
         $isk = self::bolRound($brut * $iskontoBp, 10000);
         return ['brut' => $brut, 'iskonto' => $isk, 'net' => $brut - $isk];
     }
@@ -94,6 +138,8 @@ final class Hesap
             $out[$i] = $h + ['kdv' => $s['kdv'], 'genel_iskonto' => 0, 'matrah' => $h['net']];
             $ara += $h['net'];
         }
+        // Genel iskonto dağıtımı gen*net çarpımı yapar; taşmayı (float'a dönüşmeyi) önlemek için üst sınır
+        if ($ara > self::BELGE_ENFAZLA) throw new IsHatasi('Belge tutarı çok büyük (en çok 30.000.000 TL, iskonto öncesi). Belgeyi bölün.');
         $gen = self::bolRound($ara * $genelIskontoBp, 10000);
         if ($gen > 0 && $ara > 0) {
             // En büyük kalan yöntemi: pay = gen * net / ara; kalanlar en büyükten başlayarak 1 kuruş alır.

@@ -8,7 +8,7 @@ use App\Services\{Rapor, Satis};
 if (!str_ends_with(Config::env('DB_NAME', 'demirtas'), '_test')) { fwrite(STDERR, "Yalnızca *_test.\n"); exit(2); }
 $pass = 0; $fail = 0;
 function esit(string $ad, mixed $a, mixed $b): void { global $pass, $fail; if ($a === $b) { $pass++; return; } $fail++; echo "BAŞARISIZ: $ad [" . var_export($a, true) . ' != ' . var_export($b, true) . "]\n"; }
-foreach (['tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
+foreach (['satis_iade_kalemleri', 'satis_iadeleri', 'satin_alma_kalemleri', 'satin_alma_siparisleri', 'tahsilat_dagitim', 'tahsilatlar', 'fatura_kalemleri', 'irsaliye_kalemleri', 'irsaliyeler', 'fatura_iptal', 'faturalar', 'siparis_kalemleri', 'siparisler', 'belge_sayaclari', 'kasa_hareketleri', 'odeme_iptal', 'cari_hareketler', 'stok_hareketleri', 'urun_birim_cevrim', 'urun_fiyat_gecmisi', 'urunler', 'cariler'] as $t) Db::run("DELETE FROM $t");
 $bugun = '2026-06-15';
 $c1 = Db::insert("INSERT INTO cariler (kod, unvan, tip, risk_limitsiz) VALUES ('R1','Müşteri 1','musteri',1)");
 $c2 = Db::insert("INSERT INTO cariler (kod, unvan, tip, risk_limitsiz) VALUES ('R2','Müşteri 2','musteri',1)");
@@ -71,6 +71,21 @@ esit('ileri tarihte gecikmiş çek var', count(Rapor::gecikmisCekler('2026-07-01
 $fatGiris = array_sum(array_column($n['gunler'], 'fatura'));
 esit('faturalar: gecikmiş + 30 gün + sonrası = yaşlandırma toplamı', $n['gecikmis'] + $fatGiris + $n['ufuk_disi'], $y['fatura_toplam']);
 esit('stok değeri: 100 - 6 satılan = 94 adet x 10 TL', $o['stok_degeri'], 94 * 1000);
+
+// Ürün bazında kârlılık: 6 adet x 100 TL = 600 TL gelir; maliyet 6 x 10 = 60 TL; kâr 540 TL; marj %90
+$kl = Rapor::karlilik('2020-01-01', $bugun);
+esit('kârlılık: tek ürün', count($kl), 1);
+esit('kârlılık gelir', $kl[0]['gelir'], 60000);
+esit('kârlılık maliyet', $kl[0]['maliyet'], 6000);
+esit('kârlılık kâr', $kl[0]['kar'], 54000);
+esit('kârlılık marj (baz puan)', $kl[0]['marj_bp'], 9000);
+esit('dönem dışı → boş', Rapor::karlilik('2019-01-01', '2019-12-31'), []);
+Db::run("UPDATE urunler SET alis_fiyati = NULL WHERE id = ?", [$u]);
+$kl = Rapor::karlilik('2020-01-01', $bugun);
+esit('alış fiyatı yoksa kâr hesaplanmaz', [$kl[0]['kar'], $kl[0]['maliyet']], [null, null]);
+Db::run("UPDATE urunler SET alis_fiyati = '10.0000' WHERE id = ?", [$u]);
+// Tahsilat özeti: bugün 120 TL çek (portföyde) alınmıştı
+esit('bugünkü tahsilat', Rapor::ozet($bugun)['gunluk_tahsilat'], 12000);
 
 echo "\nRapor testleri: $pass geçti, $fail başarısız\n";
 exit($fail ? 1 : 0);

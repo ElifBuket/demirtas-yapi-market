@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS cari_hareketler (
   id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
   cari_id INT UNSIGNED NOT NULL,
   tarih DATE NOT NULL,
-  tur ENUM('acilis','fatura','tahsilat','odeme','duzeltme') NOT NULL,
+  tur ENUM('acilis','fatura','tahsilat','odeme','duzeltme','iade') NOT NULL,
   borc DECIMAL(15,2) NOT NULL DEFAULT 0,
   alacak DECIMAL(15,2) NOT NULL DEFAULT 0,
   aciklama VARCHAR(255) NULL,
@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS stok_hareketleri (
   urun_id INT UNSIGNED NOT NULL,
   depo_id TINYINT UNSIGNED NOT NULL,
   tarih DATE NOT NULL,
-  tur ENUM('acilis','alis','satis','transfer_giris','transfer_cikis','sayim','duzeltme') NOT NULL,
+  tur ENUM('acilis','alis','satis','transfer_giris','transfer_cikis','sayim','duzeltme','iade') NOT NULL,
   miktar DECIMAL(15,3) NOT NULL,
   aciklama VARCHAR(255) NULL,
   kaynak_key VARCHAR(190) NULL UNIQUE,
@@ -236,6 +236,26 @@ CREATE TABLE IF NOT EXISTS faturalar (
   FOREIGN KEY (cari_id) REFERENCES cariler(id), FOREIGN KEY (siparis_id) REFERENCES siparisler(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Fatura iptali: fatura silinmez; iptal kaydı + cariye ters kayıt (raporlar iptalleri hariç tutar).
+CREATE TABLE IF NOT EXISTS fatura_iptal (
+  fatura_id INT UNSIGNED PRIMARY KEY,
+  tarih DATE NOT NULL,
+  neden VARCHAR(200) NOT NULL,
+  kullanici_id INT UNSIGNED NULL,
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (fatura_id) REFERENCES faturalar(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Tedarikçi ödemesi iptali: ödeme satırı silinmez, tedarikçi hesabına ters kayıt yazılır.
+CREATE TABLE IF NOT EXISTS odeme_iptal (
+  hareket_id BIGINT UNSIGNED PRIMARY KEY,
+  tarih DATE NOT NULL,
+  neden VARCHAR(200) NOT NULL,
+  kullanici_id INT UNSIGNED NULL,
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (hareket_id) REFERENCES cari_hareketler(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS irsaliyeler (
   id INT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
   belge_no VARCHAR(20) NOT NULL UNIQUE,
@@ -279,6 +299,7 @@ CREATE TABLE IF NOT EXISTS tahsilatlar (
   aciklama VARCHAR(150) NULL,
   kaynak_key VARCHAR(64) NULL UNIQUE,
   olusturan_id INT UNSIGNED NULL,
+  hesap_id INT UNSIGNED NULL,                    -- tahsil edildiğinde/alındığında girdiği kasa/banka hesabı
   olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY (cari_id), KEY (vade_tarihi),
   FOREIGN KEY (cari_id) REFERENCES cariler(id),
@@ -322,3 +343,111 @@ CREATE TABLE IF NOT EXISTS api_tokenlari (
   KEY (kullanici_id),
   FOREIGN KEY (kullanici_id) REFERENCES kullanicilar(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- =====================================================================
+--  Satın alma: tedarikçiye sipariş, bekleyen mal kabul
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS satin_alma_siparisleri (
+  id INT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  belge_no VARCHAR(20) NOT NULL UNIQUE,
+  tedarikci_id INT UNSIGNED NOT NULL,
+  depo_id TINYINT UNSIGNED NOT NULL,
+  tarih DATE NOT NULL,
+  beklenen_tarih DATE NULL,
+  durum ENUM('acik','kismi','tamamlandi','iptal') NOT NULL DEFAULT 'acik',
+  aciklama VARCHAR(200) NULL,
+  kaynak_key VARCHAR(64) NULL UNIQUE,
+  olusturan_id INT UNSIGNED NULL,
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (tedarikci_id), KEY (durum),
+  FOREIGN KEY (tedarikci_id) REFERENCES cariler(id), FOREIGN KEY (depo_id) REFERENCES depolar(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS satin_alma_kalemleri (
+  id INT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  siparis_id INT UNSIGNED NOT NULL,
+  sira SMALLINT UNSIGNED NOT NULL,
+  urun_id INT UNSIGNED NOT NULL,
+  miktar DECIMAL(15,3) NOT NULL,                  -- ürünün temel biriminde
+  gelen DECIMAL(15,3) NOT NULL DEFAULT 0,
+  fiyat DECIMAL(15,4) NOT NULL,                   -- KDV hariç, temel birim başına
+  kdv_orani TINYINT UNSIGNED NOT NULL,
+  UNIQUE KEY (siparis_id, sira),
+  FOREIGN KEY (siparis_id) REFERENCES satin_alma_siparisleri(id), FOREIGN KEY (urun_id) REFERENCES urunler(id),
+  CHECK (miktar > 0 AND gelen >= 0 AND gelen <= miktar)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Satış iadesi (alacak dekontu)
+CREATE TABLE IF NOT EXISTS satis_iadeleri (
+  id INT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  belge_no VARCHAR(20) NOT NULL UNIQUE,
+  fatura_id INT UNSIGNED NOT NULL,
+  cari_id INT UNSIGNED NOT NULL,
+  depo_id TINYINT UNSIGNED NOT NULL,
+  tarih DATE NOT NULL,
+  neden VARCHAR(200) NOT NULL,
+  matrah DECIMAL(15,2) NOT NULL, kdv DECIMAL(15,2) NOT NULL, toplam DECIMAL(15,2) NOT NULL,
+  kaynak_key VARCHAR(64) NULL UNIQUE,
+  olusturan_id INT UNSIGNED NULL,
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (fatura_id), KEY (cari_id),
+  FOREIGN KEY (fatura_id) REFERENCES faturalar(id), FOREIGN KEY (cari_id) REFERENCES cariler(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS satis_iade_kalemleri (
+  id INT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  iade_id INT UNSIGNED NOT NULL,
+  fatura_kalem_id INT UNSIGNED NOT NULL,
+  urun_id INT UNSIGNED NOT NULL,
+  miktar DECIMAL(15,3) NOT NULL,
+  matrah DECIMAL(15,2) NOT NULL,
+  kdv_orani TINYINT UNSIGNED NOT NULL,
+  KEY (fatura_kalem_id),
+  FOREIGN KEY (iade_id) REFERENCES satis_iadeleri(id), FOREIGN KEY (fatura_kalem_id) REFERENCES fatura_kalemleri(id),
+  FOREIGN KEY (urun_id) REFERENCES urunler(id),
+  CHECK (miktar > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Ürün fiyat geçmişi: alış/satış fiyatı her değiştiğinde eski ve yeni değer.
+CREATE TABLE IF NOT EXISTS urun_fiyat_gecmisi (
+  id INT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  urun_id INT UNSIGNED NOT NULL,
+  zaman DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  alis_eski DECIMAL(15,4) NULL,
+  alis_yeni DECIMAL(15,4) NULL,
+  satis_eski DECIMAL(15,4) NULL,
+  satis_yeni DECIMAL(15,4) NULL,
+  kullanici_adi VARCHAR(60) NULL,
+  INDEX (urun_id, id),
+  FOREIGN KEY (urun_id) REFERENCES urunler(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Kasa / banka hesapları ve hareketleri (tutar işaretli: giriş +, çıkış −).
+CREATE TABLE IF NOT EXISTS kasa_hesaplari (
+  id INT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  ad VARCHAR(60) NOT NULL UNIQUE,
+  tur ENUM('kasa','banka') NOT NULL,
+  aktif TINYINT(1) NOT NULL DEFAULT 1,
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- tutar işaretlidir: giriş (+), çıkış (−). Silinmez; düzeltme ters kayıtla yapılır.
+CREATE TABLE IF NOT EXISTS kasa_hareketleri (
+  id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+  hesap_id INT UNSIGNED NOT NULL,
+  tarih DATE NOT NULL,
+  tur ENUM('acilis','tahsilat','odeme','virman','duzeltme') NOT NULL,
+  tutar DECIMAL(15,2) NOT NULL,
+  aciklama VARCHAR(200) NULL,
+  tahsilat_id INT UNSIGNED NULL,
+  cari_hareket_id BIGINT UNSIGNED NULL,
+  kaynak_key VARCHAR(190) NULL UNIQUE,
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (hesap_id, tarih),
+  KEY (cari_hareket_id),
+  FOREIGN KEY (hesap_id) REFERENCES kasa_hesaplari(id),
+  CHECK (tutar <> 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO kasa_hesaplari (ad, tur) SELECT 'Ana kasa', 'kasa' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM kasa_hesaplari WHERE ad = 'Ana kasa');
+INSERT INTO kasa_hesaplari (ad, tur) SELECT 'Banka hesabı', 'banka' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM kasa_hesaplari WHERE ad = 'Banka hesabı');

@@ -85,7 +85,7 @@ final class SatisController
                 $kod = trim((string)($deger['kod'][$i] ?? ''));
                 if ($kod === '') continue;
                 $n = $i + 1;
-                $u = Db::one('SELECT id, stok_kodu, ad, temel_birim, satis_fiyati FROM urunler WHERE stok_kodu = ? AND aktif = 1', [$kod]) ?? throw new IsHatasi("Satır $n: \"$kod\" kodlu ürün bulunamadı.");
+                $u = Db::one('SELECT id, stok_kodu, ad, temel_birim, satis_fiyati FROM urunler WHERE (stok_kodu = ? OR barkod = ?) AND aktif = 1', [$kod, $kod]) ?? throw new IsHatasi("Satır $n: \"$kod\" kodlu ürün bulunamadı.");
                 $birim = trim((string)($deger['birim'][$i] ?? '')) ?: $u['temel_birim'];
                 $urunDizi = ['id' => (int)$u['id'], 'stok_kodu' => $u['stok_kodu'], 'ad' => $u['ad'], 'temel_birim' => $u['temel_birim']];
                 try { $milli = Stok::miktarTemele($urunDizi, trim((string)($deger['miktar'][$i] ?? '')), $birim); }
@@ -172,7 +172,7 @@ final class SatisController
         try {
             $ids = array_map('intval', (array)($_POST['irsaliye'] ?? []));
             $r = Satis::faturaKes($ids, (int)($_POST['vade_gun'] ?? 30), self::bugun(), (string)($_POST['anahtar'] ?? ''), Auth::user());
-            flash_koy('basari', $r['belge_no'] . ' numaralı fatura kesildi. Toplam: ' . Hesap::goster($r['toplam']) . ' TL.');
+            flash_koy('basari', $r['belge_no'] . ' numaralı fatura kesildi. Toplam: ' . Hesap::goster($r['toplam']) . ' TL.' . ($r['avans_mahsup'] > 0 ? ' Müşterinin avansından ' . Hesap::goster($r['avans_mahsup']) . ' TL otomatik mahsup edildi.' : ''));
             Http::redirect('/faturalar/goster?id=' . $r['id']);
         } catch (IsHatasi $e) { flash_koy('hata', $e->getMessage()); }
         Http::redirect('/siparisler/goster?id=' . $sid);
@@ -186,12 +186,33 @@ final class SatisController
         if ($q !== '') { $w[] = '(f.belge_no LIKE ? OR c.unvan LIKE ?)'; array_push($p, self::like($q), self::like($q)); }
         $ws = implode(' AND ', $w);
         $sel = "SELECT f.id, f.belge_no, f.tarih, f.vade_tarihi, f.toplam, f.para_birimi, c.unvan,
-                       f.toplam - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id), 0) AS kalan
+                       IF(EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id), 0, f.toplam - COALESCE((SELECT SUM(i.toplam) FROM satis_iadeleri i WHERE i.fatura_id = f.id), 0) - COALESCE((SELECT SUM(d.tutar) FROM tahsilat_dagitim d WHERE d.fatura_id = f.id), 0)) AS kalan,
+                       EXISTS (SELECT 1 FROM fatura_iptal x WHERE x.fatura_id = f.id) AS iptal
                 FROM faturalar f JOIN cariler c ON c.id = f.cari_id WHERE $ws";
         $toplam = (int)Db::value("SELECT COUNT(*) FROM ($sel) t" . ($acik ? ' WHERE t.kalan > 0' : ''), $p);
         [$sayfa, $sn, $off] = self::sayfalama($toplam);
         $satirlar = Db::all("SELECT * FROM ($sel) t" . ($acik ? ' WHERE t.kalan > 0' : '') . " ORDER BY t.id DESC LIMIT " . self::PER_PAGE . " OFFSET $off", $p);
         View::render('satis/fatura_liste', ['baslik' => 'Faturalar', 'satirlar' => $satirlar, 'q' => $q, 'acik' => $acik, 'sayfa' => $sayfa, 'sayfa_sayisi' => $sn, 'toplam' => $toplam]);
+    }
+
+    /** Satış iadeleri (alacak dekontları) listesi; satışçı yalnızca kendi müşterilerinin iadelerini görür. */
+    public static function iadeler(): void
+    {
+        $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 60);
+        $bit = ($d = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)($_GET['bit'] ?? ''))) && $d->format('Y-m-d') === ($_GET['bit'] ?? '') ? $d->format('Y-m-d') : '';
+        $bas = ($d = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)($_GET['bas'] ?? ''))) && $d->format('Y-m-d') === ($_GET['bas'] ?? '') ? $d->format('Y-m-d') : '';
+        $w = ['1=1']; $p = [];
+        if ($q !== '') { $w[] = '(i.belge_no LIKE ? OR f.belge_no LIKE ? OR c.unvan LIKE ?)'; array_push($p, self::like($q), self::like($q), self::like($q)); }
+        if ($bas !== '') { $w[] = 'i.tarih >= ?'; $p[] = $bas; }
+        if ($bit !== '') { $w[] = 'i.tarih <= ?'; $p[] = $bit; }
+        if (($k = Auth::satisciKisiti()) !== null) { $w[] = 'c.satisci_id = ?'; $p[] = $k; }
+        $ws = implode(' AND ', $w);
+        $from = "FROM satis_iadeleri i JOIN faturalar f ON f.id = i.fatura_id JOIN cariler c ON c.id = f.cari_id WHERE $ws";
+        $toplam = (int)Db::value("SELECT COUNT(*) $from", $p);
+        $tutar = Db::value("SELECT COALESCE(SUM(i.toplam),0) $from AND f.para_birimi = 'TRY'", $p);
+        [$sayfa, $sn, $off] = self::sayfalama($toplam);
+        $satirlar = Db::all("SELECT i.id, i.belge_no, i.tarih, i.neden, i.toplam, f.id AS fatura_id, f.belge_no AS fatura_no, f.para_birimi, c.unvan $from ORDER BY i.id DESC LIMIT " . self::PER_PAGE . " OFFSET $off", $p);
+        View::render('satis/iade_liste', ['baslik' => 'Satış iadeleri', 'satirlar' => $satirlar, 'q' => $q, 'bas' => $bas, 'bit' => $bit, 'sayfa' => $sayfa, 'sayfa_sayisi' => $sn, 'toplam' => $toplam, 'tutar' => $tutar]);
     }
 
     public static function faturaGoster(): void
@@ -203,7 +224,39 @@ final class SatisController
         foreach ($gruplar as &$g) $g['kdv'] = Hesap::dec(Hesap::bolRound(Hesap::kurus((string)$g['matrah']) * (int)$g['kdv_orani'], 100));
         unset($g);
         $odemeler = Db::all('SELECT t.belge_no, t.tarih, t.yontem, d.tutar FROM tahsilat_dagitim d JOIN tahsilatlar t ON t.id = d.tahsilat_id WHERE d.fatura_id = ? ORDER BY d.id', [$f['id']]);
-        View::render('satis/fatura_detay', ['baslik' => $f['belge_no'], 'f' => $f, 'kalemler' => $kalemler, 'gruplar' => $gruplar, 'odemeler' => $odemeler, 'kalan' => Satis::faturaKalan((int)$f['id'])]);
+        $iadeler = Db::all('SELECT id, belge_no, tarih, neden, toplam FROM satis_iadeleri WHERE fatura_id = ? ORDER BY id', [$f['id']]);
+        $iadeKalan = \App\Services\Iade::kalanlar((int)$f['id']);
+        $depolar = Db::all('SELECT id, ad FROM depolar ORDER BY id');
+        View::render('satis/fatura_detay', ['iadeler' => $iadeler, 'iade_kalan' => $iadeKalan, 'depolar' => $depolar, 'iade_anahtar' => bin2hex(random_bytes(16)), 'baslik' => $f['belge_no'], 'f' => $f, 'kalemler' => $kalemler, 'gruplar' => $gruplar, 'odemeler' => $odemeler, 'kalan' => Satis::faturaKalan((int)$f['id']), 'iptal' => Db::one('SELECT tarih, neden FROM fatura_iptal WHERE fatura_id = ?', [$f['id']])]);
+    }
+
+    public static function faturaIptal(): void
+    {
+        $id = (int)($_POST['id'] ?? 0);
+        try {
+            Satis::faturaIptal($id, (string)($_POST['neden'] ?? ''), self::bugun(), Auth::user());
+            flash_koy('basari', 'Fatura iptal edildi; cari hesaba ters kayıt yazıldı, irsaliyeler yeniden faturalanabilir.');
+        } catch (IsHatasi $e) { flash_koy('hata', $e->getMessage()); }
+        Http::redirect('/faturalar/goster?id=' . $id);
+    }
+
+    public static function faturaIade(): void
+    {
+        $id = (int)($_POST['id'] ?? 0);
+        try {
+            $m = [];
+            foreach ((array)($_POST['miktar'] ?? []) as $kid => $v) {
+                $v = trim((string)$v);
+                if ($v === '') continue;
+                $k = Db::one('SELECT k.id, k.urun_id, u.stok_kodu, u.ad, u.temel_birim FROM fatura_kalemleri k JOIN urunler u ON u.id = k.urun_id WHERE k.id = ? AND k.fatura_id = ?', [(int)$kid, $id]);
+                if (!$k) throw new IsHatasi('Kalem bu faturaya ait değil.');
+                try { $m[(int)$kid] = \App\Services\Stok::miktarTemele(['id' => (int)$k['urun_id'], 'stok_kodu' => $k['stok_kodu'], 'ad' => $k['ad'], 'temel_birim' => $k['temel_birim']], $v, $k['temel_birim'], true); }
+                catch (\App\Services\StokHatasi $e) { throw new IsHatasi($k['stok_kodu'] . ': ' . $e->getMessage()); }
+            }
+            $r = \App\Services\Iade::olustur($id, (int)($_POST['depo'] ?? 1), $m, (string)($_POST['neden'] ?? ''), self::bugun(), (string)($_POST['anahtar'] ?? ''), Auth::user());
+            flash_koy('basari', $r['belge_no'] . ' numaralı satış iadesi kaydedildi (' . Hesap::goster($r['toplam']) . ' TL; stoğa geri girdi, müşteri carisine alacak yazıldı).' . ($r['avansa_donen'] > 0 ? ' Ödenmiş ' . Hesap::goster($r['avansa_donen']) . ' TL müşterinin avansına döndü.' : ''));
+        } catch (IsHatasi $e) { flash_koy('hata', $e->getMessage()); }
+        Http::redirect('/faturalar/goster?id=' . $id);
     }
 
     public static function faturaXml(): void
@@ -240,19 +293,19 @@ final class SatisController
     {
         $cariler = Db::all("SELECT c.id, c.kod, c.unvan, COALESCE((SELECT SUM(borc)-SUM(alacak) FROM cari_hareketler h WHERE h.cari_id = c.id),0) AS bakiye FROM cariler c WHERE c.tip = 'musteri' ORDER BY c.unvan");
         View::render('satis/tahsilat_yeni', ['baslik' => 'Tahsilat gir', 'cariler' => $cariler, 'hata' => $hata, 'deger' => $deger,
-            'anahtar' => $deger['anahtar'] ?? bin2hex(random_bytes(16)), 'cari_sec' => (int)($_GET['cari'] ?? 0)], $hata ? 422 : 200);
+            'anahtar' => $deger['anahtar'] ?? bin2hex(random_bytes(16)), 'cari_sec' => (int)($_GET['cari'] ?? 0),
+            'hesaplar' => \App\Services\Kasa::hesaplar(true), 'varsayilanHesap' => \App\Services\Kasa::varsayilan('nakit')], $hata ? 422 : 200);
     }
 
     public static function tahsilatYeni(): void
     {
         $deger = ['cari' => (int)($_POST['cari_id'] ?? 0), 'tutar' => trim((string)($_POST['tutar'] ?? '')), 'yontem' => (string)($_POST['yontem'] ?? ''),
             'vade' => trim((string)($_POST['vade'] ?? '')), 'evrak' => trim((string)($_POST['evrak_no'] ?? '')), 'aciklama' => trim((string)($_POST['aciklama'] ?? '')),
-            'anahtar' => (string)($_POST['anahtar'] ?? '')];
+            'anahtar' => (string)($_POST['anahtar'] ?? ''), 'hesap' => (string)($_POST['hesap_id'] ?? '')];
         try {
-            $f4 = Hesap::fiyatParse($deger['tutar']);
-            // Tutar en çok 2 ondalık: fiyat4 değerinin son iki hanesi 0 olmalı
-            if ($f4 === null || $f4 % 100 !== 0) throw new IsHatasi('Tutar geçersiz. Örnek: 1250,75 (en çok 2 ondalık).');
-            $r = Satis::tahsilatGir($deger['cari'], intdiv($f4, 100), $deger['yontem'], self::bugun(), $deger['vade'] ?: null, $deger['evrak'] ?: null, $deger['aciklama'] ?: null, $deger['anahtar'], Auth::user());
+            $hesapId = \App\Services\Kasa::hesapSec($deger['hesap']);
+            $kurus = Hesap::kurusParse($deger['tutar']) ?? throw new IsHatasi('Tutar geçersiz. Örnek: 1.250,75 (en çok 2 ondalık).');
+            $r = Satis::tahsilatGir($deger['cari'], $kurus, $deger['yontem'], self::bugun(), $deger['vade'] ?: null, $deger['evrak'] ?: null, $deger['aciklama'] ?: null, $deger['anahtar'], Auth::user(), $hesapId);
         } catch (IsHatasi $e) { self::tahsilatFormu($e->getMessage(), $deger); return; }
         flash_koy('basari', $r['belge_no'] . ' kaydedildi. Faturalara mahsup edilen: ' . Hesap::goster($r['mahsup']) . ' TL' . ($r['avans'] > 0 ? ', avans olarak kalan: ' . Hesap::goster($r['avans']) . ' TL.' : '.'));
         Http::redirect('/tahsilatlar');
