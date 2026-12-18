@@ -151,8 +151,6 @@ document.addEventListener('change', function (e) {
   var foto = document.querySelector('[data-barkod-foto]');
   if (!foto) return;
   var kutu = document.getElementById('q'), durum = document.getElementById('barkod-durum');
-  var kamBtn = document.querySelector('[data-barkod-kamera]'), kapat = document.querySelector('[data-barkod-kamera-kapat]');
-  var kamKutu = document.getElementById('kamera-kutu'), video = document.getElementById('kamera-video');
   var okuyucu = null;
   function say(m) { durum.textContent = m; }
   function yeni() {
@@ -180,15 +178,6 @@ document.addEventListener('change', function (e) {
     fr.readAsDataURL(f);
     foto.value = '';
   });
-  function durdur() { if (okuyucu) { okuyucu.reset(); okuyucu = null; } kamKutu.hidden = true; }
-  kamBtn.addEventListener('click', function () {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say('Bu tarayıcı/adres kamerayı desteklemiyor (kamera için https gerekir). Fotoğraf yüklemeyi deneyin.'); return; }
-    okuyucu = yeni(); if (!okuyucu) return;
-    kamKutu.hidden = false; say('Kamera açılıyor… barkodu kameraya tutun.');
-    okuyucu.decodeFromVideoDevice(null, video, function (s) { if (s) { var m = s.getText(); durdur(); bulundu(m); } })
-      .catch(function () { durdur(); say('Kameraya erişilemedi. Tarayıcıda kamera iznini kontrol edin ya da fotoğraf yükleyin.'); });
-  });
-  kapat.addEventListener('click', function () { durdur(); say('Kamera kapatıldı.'); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', basla); else basla();
 })();

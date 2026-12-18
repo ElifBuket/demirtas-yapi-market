@@ -6,12 +6,7 @@
 </form>
 <div class="barkod-arac">
   <label class="ikincil kucuk dugme-dosya">Barkod fotoğrafı yükle<input type="file" accept="image/*" hidden data-barkod-foto></label>
-  <button type="button" class="ikincil kucuk" data-barkod-kamera>Kamerayla oku</button>
-  <span class="not" id="barkod-durum" role="status" aria-live="polite">Barkodlu bir fotoğraf yükleyin ya da kamerayı barkoda tutun; okunan numara aramaya yazılır.</span>
-</div>
-<div class="kamera-kutu" id="kamera-kutu" hidden>
-  <video id="kamera-video" playsinline muted></video>
-  <button type="button" class="ikincil kucuk" data-barkod-kamera-kapat>Kamerayı kapat</button>
+  <span class="not" id="barkod-durum" role="status" aria-live="polite">Barkodlu bir fotoğraf yükleyin; okunan numara aramaya yazılır.</span>
 </div>
 <script src="<?= e(url('/assets/zxing.min.js')) ?>" defer></script>
 <?php if ($q !== ''): ?>

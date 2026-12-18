@@ -180,6 +180,8 @@ ok('muhasebe siparişleri görür ama oluşturamaz', $M->istek('GET', '/satin-al
 ok('mal kabul: barkod tam eşleşirse doğrudan ürün kabul ekranına gider', ($rb = $D->istek('GET', '/mal-kabul?q=8690000000024'))['kod'] === 303 && str_contains((string)$rb['konum'], '/stok/kabul?urun=' . $uid), 'konum=' . ($rb['konum'] ?? ''));
 ok('mal kabul: ad ile arama sonuç listeler', str_contains($D->istek('GET', '/mal-kabul?q=WEB')['govde'], 'WEB-1'));
 ok('mal kabul: barkod okuma araçları ve profil logo bağlantısı var', str_contains($D->istek('GET', '/mal-kabul')['govde'], 'data-barkod-foto') && str_contains($P->istek('GET', '/')['govde'], 'aria-label="Panele git'));
+ok('barkod etiketi: stok kodu çubuklu barkod olarak üretilir', str_contains($rE = $D->istek('GET', '/urunler/etiket?id=' . $uid)['govde'], 'barkod-svg') && str_contains($rE, 'viewBox'));
+ok('barkod etiketi: satışçı göremez', $S->istek('GET', '/urunler/etiket?id=' . $uid)['kod'] === 403);
 $yf = $D->istek('GET', '/satin-alma/yeni');
 ok('yeni sipariş formu açılır', $yf['kod'] === 200 && str_contains($yf['govde'], 'name="kod[]"'));
 $r = $D->gonder('/satin-alma/yeni', '/satin-alma/yeni', ['anahtar' => anahtarAl($D, '/satin-alma/yeni'), 'tedarikci_id' => (string)$ted, 'depo_id' => '1', 'beklenen' => '', 'aciklama' => 'http', 'kod' => ['WEB-1', ''], 'miktar' => ['5', ''], 'birim' => ['', ''], 'fiyat' => ['100', '']]);

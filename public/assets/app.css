@@ -759,9 +759,8 @@ html[data-tema="sistem"] .cetvel tbody td, html[data-tema="sistem"] .cetvel tbod
 
 /* Mal kabul: barkod araçları */
 .barkod-arac { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 14px; }
-.dugme-dosya { cursor: pointer; display: inline-flex; align-items: center; }
-.kamera-kutu { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 14px; }
-.kamera-kutu video { width: 100%; max-width: 420px; border-radius: 12px; background: #000; }
+label.dugme-dosya { cursor: pointer; display: inline-flex; align-items: center; padding: .3rem .65rem; border: 1px solid var(--cizgi-koyu); border-radius: 9px; font-weight: 600; font-size: .82rem; background: var(--kart, #fff); color: var(--yazi); }
+label.dugme-dosya:hover { background: var(--gri-acik); }
 
 /* Marka alanı panele giden bağlantı */
 a.marka-blok, a.marka-blok:hover { text-decoration: none; color: inherit; cursor: pointer; }
@@ -776,3 +775,11 @@ a.marka-blok, a.marka-blok:hover { text-decoration: none; color: inherit; cursor
 .iki-sutun .form-blok { max-width: none; }
 @media (max-width: 1300px) { .urun-sayfa:not(.yeni) { grid-template-columns: minmax(0, 1fr); } }
 a.kullanici-chip, a.kullanici-chip:hover { text-decoration: none; color: inherit; }
+
+/* Barkod etiketi */
+.etiket-liste { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-top: 1rem; }
+.etiket { margin: 0; padding: 1rem 1.25rem; background: #fff; color: #000; border: 1px dashed var(--cizgi-koyu); border-radius: 10px; text-align: center; max-width: 100%; }
+.etiket .barkod-svg { max-width: 100%; height: auto; display: block; margin: .5rem auto; }
+.etiket-ad { font-weight: 700; margin-bottom: .25rem; }
+.etiket-kod { font-family: ui-monospace, Consolas, monospace; letter-spacing: .08em; font-size: 1.05rem; font-weight: 700; }
+.etiket-not { font-size: .75rem; color: #555; }

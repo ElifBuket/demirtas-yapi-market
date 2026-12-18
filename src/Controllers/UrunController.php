@@ -52,6 +52,12 @@ final class UrunController
 
     public static function duzenleForm(): void { self::form(self::bul((int)($_GET['id'] ?? 0))); }
 
+    public static function etiket(): void
+    {
+        $u = self::bul((int)($_GET['id'] ?? 0));
+        View::render('urunler/etiket', ['baslik' => 'Barkod etiketi: ' . $u['stok_kodu'], 'u' => $u]);
+    }
+
     public static function duzenle(): void
     {
         $u = self::bul((int)($_POST['id'] ?? 0));

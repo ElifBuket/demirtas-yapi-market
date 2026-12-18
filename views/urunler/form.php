@@ -33,6 +33,7 @@
 <?php endif; ?>
 
 <?php if (!$yeni): $gorsel = \App\Services\UrunGorsel::adres((int)$u['id']); ?>
+<p><a class="ikincil" href="<?= e(url('/urunler/etiket?id=' . (int)$u['id'])) ?>">Barkod etiketi yazdır</a></p>
 <h2>Ürün görseli</h2>
 <div class="urun-gorsel-kutu">
   <?php if ($gorsel): ?><img src="<?= e($gorsel) ?>" alt="<?= e($u['ad']) ?>" class="urun-gorsel"><?php else: ?><div class="urun-gorsel bos" aria-hidden="true">Görsel yok</div><?php endif; ?>
