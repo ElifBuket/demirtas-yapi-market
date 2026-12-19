@@ -1,5 +1,5 @@
 # Yüklenen görseller: yalnızca görüntü olarak sunulur, hiçbir şey çalıştırılmaz.
-Options -Indexes -ExecCGI
+Options -Indexes 
 <FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh)$">
   Require all denied
 </FilesMatch>

@@ -13,6 +13,9 @@
   <button class="ana-dugme kucuk" type="submit">Filtrele</button>
 </form>
 
+<?php if ($kritik && $satirlar && can('satinalma.yonet')): ?>
+  <p><a class="ana-dugme kucuk" href="<?= e(url('/satin-alma/yeni?oneri=1')) ?>">Kritik stoktaki ürünler için toplu sipariş oluştur</a> <span class="not">Tedarikçiyi seçince ürünler ve önerilen miktarlar hazır gelir; mal gelince Mal kabul ile stoğa girer.</span></p>
+<?php endif; ?>
 <p class="sonuc-ozet"><?= e($toplam) ?> ürün, sayfa <?= e($sayfa) ?> / <?= e($sayfa_sayisi) ?><?= $tarih ? ' · Stoklar ' . e(date('d.m.Y', strtotime($tarih))) . ' gün sonu itibarıyla' : '' ?></p>
 
 <?php if (!$satirlar): ?>

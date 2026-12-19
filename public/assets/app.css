@@ -783,3 +783,8 @@ a.kullanici-chip, a.kullanici-chip:hover { text-decoration: none; color: inherit
 .etiket-ad { font-weight: 700; margin-bottom: .25rem; }
 .etiket-kod { font-family: ui-monospace, Consolas, monospace; letter-spacing: .08em; font-size: 1.05rem; font-weight: 700; }
 .etiket-not { font-size: .75rem; color: #555; }
+
+/* Uzun tablolar (ör. işlem kaydı, 200 satır): dev bir katman oluşturup bazı ekran kartlarında boş görünmesin diye
+   bu kapsayıcılar kayarak belirmez ve will-change kullanmaz. */
+html.js .tablo-kap { opacity: 1; transform: none; transition: none; will-change: auto; }
+html.js .gorundu { will-change: auto; }

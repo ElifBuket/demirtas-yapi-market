@@ -18,7 +18,7 @@
       <td><?= $t['vade_tarihi'] ? e(date('d.m.Y', strtotime($t['vade_tarihi']))) : '' ?></td>
       <td class="sayi"><?= e(tl($t['tutar'])) ?></td>
       <td><span class="rozet<?= ['karsiliksiz'=>' engelli','tahsil_edildi'=>' ok','alindi'=>' ok','portfoyde'=>' bilgi'][$t['durum']] ?? '' ?>"><?= e(durum_ad($t['durum'])) ?></span></td>
-      <td class="islemler">
+      <td class="islemler sarar">
         <?php if ($t['durum'] === 'portfoyde'): ?>
           <form method="post" action="<?= e(url('/tahsilatlar/tahsil')) ?>" class="satirici"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$t['id'] ?>"><button class="ikincil kucuk" type="submit">Tahsil edildi</button></form>
           <form method="post" action="<?= e(url('/tahsilatlar/karsiliksiz')) ?>" class="satirici"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$t['id'] ?>"><button class="ikincil kucuk" type="submit">Karşılıksız</button></form>

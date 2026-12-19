@@ -288,6 +288,18 @@ function BarkodOkuyucu({ acik, kapat, okundu }) {
 }
 
 function YeniSiparis({ onbellek, kuyrukEkle, sunucu, taslak, taslakKullanildi, musteriAc }) {
+  // Android'de (kenardan kenara ekran) klavye içeriğin üstüne biner: klavye yüksekliği kadar alt boşluk bırakıp not kutusunu görünür alana kaydırırız.
+  const kaydirma = useRef(null); const notOdakta = useRef(false); const [klavyeYuk, setKlavyeYuk] = useState(0);
+  useEffect(() => {
+    const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      setKlavyeYuk((e && e.endCoordinates && e.endCoordinates.height) || 300);
+      if (notOdakta.current) setTimeout(() => kaydirma.current && kaydirma.current.scrollToEnd({ animated: true }), 350);
+    });
+    const k = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKlavyeYuk(0));
+    return () => { a.remove(); k.remove(); };
+  }, []);
+  const notOdak = () => { notOdakta.current = true; setTimeout(() => kaydirma.current && kaydirma.current.scrollToEnd({ animated: true }), 450); };
+  const notBitti = () => { notOdakta.current = false; };
   const [cari, setCari] = useState(null); const [ara, setAra] = useState(''); const [uAra, setUAra] = useState('');
   const [kalemler, setKalemler] = useState([]); const [kamera, setKamera] = useState(false); const [not, setNot] = useState('');
   const musteriler = useMemo(() => onbellek.musteriler.filter((m) => (m.unvan + m.kod).toLocaleLowerCase('tr').includes(ara.toLocaleLowerCase('tr'))).slice(0, 40), [onbellek.musteriler, ara]);
@@ -351,7 +363,7 @@ function YeniSiparis({ onbellek, kuyrukEkle, sunucu, taslak, taslakKullanildi, m
     </View>
   );
   return (
-    <ScrollView style={t.sayfa} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 28 }}>
+    <ScrollView ref={kaydirma} style={t.sayfa} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 28 + klavyeYuk }}>
       <BarkodOkuyucu acik={kamera} kapat={() => setKamera(false)} okundu={barkodOkundu} />
       <View style={t.secili}>
         <View style={[t.avatar, { backgroundColor: C.sari }]}><Text style={[t.avatarYazi, { color: C.lacivert }]}>{(cari.unvan || '?').slice(0, 1).toLocaleUpperCase('tr')}</Text></View>
@@ -393,7 +405,7 @@ function YeniSiparis({ onbellek, kuyrukEkle, sunucu, taslak, taslakKullanildi, m
         </View>))}
       <Text style={t.bolumBaslik}>Teslimat ve not</Text>
       <View style={t.chipSatir}>{[[null, 'Belirtilmedi'], [0, 'Bugün'], [1, 'Yarın'], [2, '2 gün sonra'], [7, '1 hafta sonra']].map(([g, ad]) => (<Pressable key={String(g)} onPress={() => setTeslimGun(g)} style={[t.secChip, teslimGun === g && t.secChipAktif]}><Text style={[t.secChipYazi, teslimGun === g && { color: '#fff' }]}>{ad}</Text></Pressable>))}</View>
-      <TextInput style={t.notGirdi} value={siparisNotu} onChangeText={setSiparisNotu} placeholder="Sipariş notu (isteğe bağlı) — ör. sabah teslim" placeholderTextColor="#94a3b8" maxLength={200} multiline />
+      <TextInput style={t.notGirdi} value={siparisNotu} onChangeText={setSiparisNotu} onFocus={notOdak} onBlur={notBitti} placeholder="Sipariş notu (isteğe bağlı) — ör. sabah teslim" placeholderTextColor="#94a3b8" maxLength={200} multiline />
       <Text style={[t.soluk, { marginTop: 6 }]}>Fiyat ve toplam sunucuda güncel liste fiyatıyla hesaplanır.</Text>
       <Pressable onPress={kaydet} disabled={kalemler.length === 0 || kaydediyor} style={[t.anaDugme, (kalemler.length === 0 || kaydediyor) && t.anaDugmeKapali]}>
         <Text style={t.anaDugmeYazi}>{kaydediyor ? 'Gönderiliyor…' : 'Siparişi kaydet'}</Text>
