@@ -46,3 +46,5 @@ export const siparisIptal = (sunucu, jeton, id) => istek(sunucu, 'POST', '/api/v
 export const musteri = (sunucu, jeton, id, gun = 90) => istek(sunucu, 'GET', `/api/v1/musteri?id=${encodeURIComponent(id)}&gun=${gun}`, undefined, jeton);
 export const tahsilat = (sunucu, jeton, govde) => istek(sunucu, 'POST', '/api/v1/tahsilat', govde, jeton);
 export const panel = (sunucu, jeton) => istek(sunucu, 'GET', '/api/v1/panel', undefined, jeton);
+export const stokDurumu = (sunucu, jeton, urunId) => istek(sunucu, 'GET', `/api/v1/stok?urun_id=${encodeURIComponent(urunId)}`, undefined, jeton);
+export const stokIslem = (sunucu, jeton, tur, govde) => istek(sunucu, 'POST', `/api/v1/stok/${tur}`, govde, jeton);

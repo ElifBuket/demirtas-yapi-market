@@ -40,7 +40,7 @@ ok('satışçı girişi 200 + jeton', $g['kod'] === 200 && preg_match('/^dym_[0-
 $T = $g['j']['token'] ?? '';
 ok('jeton düz metin saklanmaz', (int)Db::value('SELECT COUNT(*) FROM api_tokenlari WHERE token_hash = ?', [$T]) === 0 && (int)Db::value('SELECT COUNT(*) FROM api_tokenlari WHERE token_hash = ?', [hash('sha256', $T)]) === 1);
 $d = api('POST', '/api/v1/giris', ['kullanici_adi' => 'depo', 'parola' => getenv('PW_DEPO')]);
-ok('depo rolü mobilde 403', $d['kod'] === 403);
+ok('depo rolü mobilde giriş yapabilir (200)', $d['kod'] === 200, $d['ham']);
 ok('rastgele jeton 401', api('GET', '/api/v1/senkron', null, 'dym_' . str_repeat('a', 64))['kod'] === 401);
 
 // senkron: yalnızca kendi müşterileri, fiyatsız ürün yok
@@ -183,6 +183,71 @@ ok('süresi dolan jeton 401', api('GET', '/api/v1/senkron', null, $T)['kod'] ===
 ok('çıkış 200', api('POST', '/api/v1/cikis', [], $PT)['kod'] === 200);
 ok('çıkıştan sonra jeton 401', api('GET', '/api/v1/senkron', null, $PT)['kod'] === 401);
 ok('bilinmeyen yol 404', api('GET', '/api/v1/yok', null, api('POST', '/api/v1/giris', ['kullanici_adi' => 'patron', 'parola' => getenv('PW_PATRON')])['j']['token'] ?? '')['kod'] === 404);
+
+
+// ---------- rol bazlı mobil: depo ve muhasebe ----------
+Db::run('DELETE FROM giris_denemeleri');
+$dg = api('POST', '/api/v1/giris', ['kullanici_adi' => 'depo', 'parola' => getenv('PW_DEPO')]);
+$DT = $dg['j']['token'] ?? '';
+ok('depo girişi jeton verir', preg_match('/^dym_[0-9a-f]{64}$/', $DT) === 1, $dg['ham']);
+$ds = api('GET', '/api/v1/senkron', null, $DT);
+ok('depo senkron 200, müşteri listesi boş', $ds['kod'] === 200 && ($ds['j']['musteriler'] ?? null) === [] && count($ds['j']['urunler'] ?? []) >= 1, $ds['ham']);
+ok('depo paneli göremez (403)', api('GET', '/api/v1/panel', null, $DT)['kod'] === 403);
+ok('depo sipariş gönderemez (403)', api('POST', '/api/v1/siparisler', ['siparisler' => [['istemci_anahtar' => anahtar(), 'cari_id' => $c1, 'kalemler' => [['urun_id' => $u1, 'miktar' => '1']]]]], $DT)['kod'] === 403);
+ok('depo müşteri ekstresi göremez (403)', api('GET', '/api/v1/musteri?id=' . $c1, null, $DT)['kod'] === 403);
+ok('depo tahsilat giremez (403)', api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => anahtar(), 'cari_id' => $c1, 'tutar' => '10.00', 'yontem' => 'nakit'], $DT)['kod'] === 403);
+$dp = api('GET', '/api/v1/depolar', null, $DT);
+ok('depolar listesi', $dp['kod'] === 200 && count($dp['j']['depolar'] ?? []) >= 2, $dp['ham']);
+$D1 = (int)($dp['j']['depolar'][0]['id'] ?? 0); $D2 = (int)($dp['j']['depolar'][1]['id'] ?? 0);
+$seviye = function (int $depo) use ($DT, $u1): string {
+    foreach ((api('GET', '/api/v1/stok?urun_id=' . $u1, null, $DT)['j']['depolar'] ?? []) as $x) if ((int)$x['id'] === $depo) return (string)$x['miktar'];
+    return '?';
+};
+$sd = api('GET', '/api/v1/stok?urun_id=' . $u1, null, $DT);
+ok('stok durumu: depo bazlı + toplam + birimler', $sd['kod'] === 200 && count($sd['j']['depolar'] ?? []) >= 2 && isset($sd['j']['toplam']) && !empty($sd['j']['birimler']), $sd['ham']);
+ok('olmayan ürünün stoğu 404', api('GET', '/api/v1/stok?urun_id=999999', null, $DT)['kod'] === 404);
+$once = (int)$seviye($D1);
+$k1 = anahtar();
+$kb = api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => '10', 'birim' => 'adet', 'belge_no' => 'IRS-9', 'istemci_anahtar' => $k1], $DT);
+ok('mal kabul 200', $kb['kod'] === 200 && ($kb['j']['tamam'] ?? false) === true, $kb['ham']);
+ok('mal kabul stoğu artırdı', (int)$seviye($D1) === $once + 10, $seviye($D1) . ' / önce ' . $once);
+$kb2 = api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => '10', 'birim' => 'adet', 'istemci_anahtar' => $k1], $DT);
+ok('aynı anahtarla mal kabul çoğalmaz', $kb2['kod'] === 200 && ($kb2['j']['zaten_var'] ?? false) === true && (int)$seviye($D1) === $once + 10, $kb2['ham']);
+ok('mal kabul geçersiz miktar 422', api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => 'abc', 'istemci_anahtar' => anahtar()], $DT)['kod'] === 422);
+ok('mal kabul sıfır miktar 422', api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => '0', 'istemci_anahtar' => anahtar()], $DT)['kod'] === 422);
+ok('mal kabul geçersiz anahtar 422', api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => '1', 'istemci_anahtar' => 'x'], $DT)['kod'] === 422);
+ok('mal kabul olmayan depo 422', api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => 999999, 'miktar' => '1', 'istemci_anahtar' => anahtar()], $DT)['kod'] === 422);
+ok('mal kabul olmayan ürün 404', api('POST', '/api/v1/stok/kabul', ['urun_id' => 999999, 'depo_id' => $D1, 'miktar' => '1', 'istemci_anahtar' => anahtar()], $DT)['kod'] === 404);
+$d1 = (int)$seviye($D1); $d2 = (int)$seviye($D2);
+$tr = api('POST', '/api/v1/stok/transfer', ['urun_id' => $u1, 'kaynak_depo_id' => $D1, 'hedef_depo_id' => $D2, 'miktar' => '4', 'birim' => 'adet', 'istemci_anahtar' => anahtar()], $DT);
+ok('transfer 200', $tr['kod'] === 200, $tr['ham']);
+ok('transfer iki depoyu doğru günceller', (int)$seviye($D1) === $d1 - 4 && (int)$seviye($D2) === $d2 + 4);
+ok('yetersiz stokla transfer 422 ve değişiklik yok', api('POST', '/api/v1/stok/transfer', ['urun_id' => $u1, 'kaynak_depo_id' => $D1, 'hedef_depo_id' => $D2, 'miktar' => '99999', 'istemci_anahtar' => anahtar()], $DT)['kod'] === 422 && (int)$seviye($D1) === $d1 - 4);
+ok('aynı depoya transfer 422', api('POST', '/api/v1/stok/transfer', ['urun_id' => $u1, 'kaynak_depo_id' => $D1, 'hedef_depo_id' => $D1, 'miktar' => '1', 'istemci_anahtar' => anahtar()], $DT)['kod'] === 422);
+$mevcut = (int)$seviye($D1);
+$sy = api('POST', '/api/v1/stok/sayim', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => (string)($mevcut - 1), 'birim' => 'adet', 'istemci_anahtar' => anahtar()], $DT);
+ok('sayım 200 ve fark yazar', $sy['kod'] === 200 && (int)$seviye($D1) === $mevcut - 1 && str_contains((string)($sy['j']['mesaj'] ?? ''), 'Fark'), $sy['ham']);
+$sy2 = api('POST', '/api/v1/stok/sayim', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => (string)($mevcut - 1), 'istemci_anahtar' => anahtar()], $DT);
+ok('sayım aynıysa kayıt eklenmez', $sy2['kod'] === 200 && str_contains((string)($sy2['j']['mesaj'] ?? ''), 'aynı') && (int)$seviye($D1) === $mevcut - 1, $sy2['ham']);
+ok('sayım eksi miktar 422', api('POST', '/api/v1/stok/sayim', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => '-3', 'istemci_anahtar' => anahtar()], $DT)['kod'] === 422);
+ok('satışçı stok işlemi yapamaz (403)', api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => '1', 'istemci_anahtar' => anahtar()], api('POST', '/api/v1/giris', ['kullanici_adi' => 'satisci', 'parola' => getenv('PW_SATISCI')])['j']['token'] ?? '')['kod'] === 403);
+ok('stok işlemi jetonsuz 401', api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => '1', 'istemci_anahtar' => anahtar()])['kod'] === 401);
+
+Db::run('DELETE FROM giris_denemeleri');
+$mg = api('POST', '/api/v1/giris', ['kullanici_adi' => 'muhasebe', 'parola' => getenv('PW_MUHASEBE')]);
+$MT = $mg['j']['token'] ?? '';
+ok('muhasebe girişi jeton verir', preg_match('/^dym_[0-9a-f]{64}$/', $MT) === 1, $mg['ham']);
+$ms = api('GET', '/api/v1/senkron', null, $MT);
+$mid = array_map(fn($m) => (int)$m['id'], $ms['j']['musteriler'] ?? []);
+ok('muhasebe tüm müşterileri görür', $ms['kod'] === 200 && in_array($c1, $mid, true) && in_array($c2, $mid, true), $ms['ham']);
+ok('muhasebe paneli görür (200)', api('GET', '/api/v1/panel', null, $MT)['kod'] === 200);
+ok('muhasebe başkasının müşterisinin ekstresini görür', api('GET', '/api/v1/musteri?id=' . $c2, null, $MT)['kod'] === 200);
+$mt = api('POST', '/api/v1/tahsilat', ['istemci_anahtar' => anahtar(), 'cari_id' => $c2, 'tutar' => '25.50', 'yontem' => 'nakit'], $MT);
+ok('muhasebe tahsilat girebilir', $mt['kod'] === 200 && ($mt['j']['tamam'] ?? false) === true, $mt['ham']);
+ok('muhasebe sipariş gönderemez (403)', api('POST', '/api/v1/siparisler', ['siparisler' => [['istemci_anahtar' => anahtar(), 'cari_id' => $c1, 'kalemler' => [['urun_id' => $u1, 'miktar' => '1']]]]], $MT)['kod'] === 403);
+ok('muhasebe stok işlemi yapamaz (403)', api('POST', '/api/v1/stok/kabul', ['urun_id' => $u1, 'depo_id' => $D1, 'miktar' => '1', 'istemci_anahtar' => anahtar()], $MT)['kod'] === 403);
+ok('muhasebe siparişi onaylayamaz (403)', api('POST', '/api/v1/siparisler/onayla', ['id' => 1], $MT)['kod'] === 403);
+ok('muhasebe depoları/stoğu görebilir (salt okunur)', api('GET', '/api/v1/depolar', null, $MT)['kod'] === 200 && api('GET', '/api/v1/stok?urun_id=' . $u1, null, $MT)['kod'] === 200);
 
 echo "API testleri: $pass geçti, $fail başarısız\n";
 exit($fail ? 1 : 0);

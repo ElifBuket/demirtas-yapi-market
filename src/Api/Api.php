@@ -38,6 +38,11 @@ final class Api
                 case 'POST /api/v1/siparisler/iptal': self::siparisIptal($kul); return;
                 case 'GET /api/v1/musteri': self::musteri($kul); return;
                 case 'POST /api/v1/tahsilat': self::tahsilat($kul); return;
+                case 'GET /api/v1/depolar': self::depolar($kul); return;
+                case 'GET /api/v1/stok': self::stokDurumu($kul); return;
+                case 'POST /api/v1/stok/kabul': self::stokIslem($kul, 'kabul'); return;
+                case 'POST /api/v1/stok/transfer': self::stokIslem($kul, 'transfer'); return;
+                case 'POST /api/v1/stok/sayim': self::stokIslem($kul, 'sayim'); return;
             }
             self::cikti(['hata' => 'Bulunamadı.'], 404);
         } catch (\Throwable $e) {
@@ -69,7 +74,7 @@ final class Api
         $r = Auth::apiDogrula((string)($g['kullanici_adi'] ?? ''), (string)($g['parola'] ?? ''));
         if (isset($r['hata'])) self::cikti(['hata' => $r['hata']], str_contains($r['hata'], 'Çok fazla') ? 429 : 401);
         $u = $r['user'];
-        if (!Roles::can($u['rol'], 'siparis.olustur')) self::cikti(['hata' => 'Bu rol mobil sipariş uygulamasını kullanamaz.'], 403);
+        if (!self::mobilRol($u['rol'])) self::cikti(['hata' => 'Bu rol mobil uygulamayı kullanamaz.'], 403);
         $jeton = 'dym_' . bin2hex(random_bytes(32));
         $bitis = (new \DateTimeImmutable())->modify('+' . self::JETON_GUN . ' days')->format('Y-m-d H:i:s');
         Db::run('INSERT INTO api_tokenlari (kullanici_id, token_hash, cihaz, bitis) VALUES (?,?,?,?)', [$u['id'], hash('sha256', $jeton), mb_substr((string)($g['cihaz'] ?? ''), 0, 60) ?: null, $bitis]);
@@ -86,10 +91,16 @@ final class Api
         // Kullanıcı pasife alındıysa jeton anında geçersizdir (her istekte veritabanından okunur).
         $r = Db::one('SELECT t.id AS token_id, u.id, u.kullanici_adi, u.ad_soyad, u.rol, u.satisci_id FROM api_tokenlari t JOIN kullanicilar u ON u.id = t.kullanici_id WHERE t.token_hash = ? AND t.iptal = 0 AND t.bitis > NOW() AND u.aktif = 1', [hash('sha256', $m[1])]);
         if (!$r) self::cikti(['hata' => 'Oturum geçersiz veya süresi dolmuş. Yeniden giriş yapın.'], 401);
-        if (!Roles::can($r['rol'], 'siparis.olustur')) self::cikti(['hata' => 'Yetkiniz yok.'], 403);
+        if (!self::mobilRol($r['rol'])) self::cikti(['hata' => 'Yetkiniz yok.'], 403);
         Db::run('UPDATE api_tokenlari SET son_kullanim = NOW() WHERE id = ?', [$r['token_id']]);
         $r['id'] = (int)$r['id']; $r['token_id'] = (int)$r['token_id']; $r['satisci_id'] = $r['satisci_id'] === null ? null : (int)$r['satisci_id'];
         return $r;
+    }
+
+    /** Mobil uygulamayı kullanabilen roller: sipariş alan (satışçı, patron), stok işleyen (depo), tahsilat giren (muhasebe). */
+    private static function mobilRol(string $rol): bool
+    {
+        return Roles::can($rol, 'siparis.olustur') || Roles::can($rol, 'stok.duzenle') || Roles::can($rol, 'tahsilat.gir');
     }
 
     private static function cikis(array $kul): void
@@ -108,6 +119,7 @@ final class Api
     /** Çevrimdışı çalışmak için telefona indirilen önbellek: müşteriler + ürünler. */
     private static function senkron(array $kul): void
     {
+        if (!Roles::can($kul['rol'], 'stok.goruntule')) self::cikti(['hata' => 'Yetkiniz yok.'], 403);
         $k = self::satisciKisiti($kul);
         $w = "c.tip = 'musteri'"; $p = [];
         if ($k !== null) { $w .= ' AND c.satisci_id = ?'; $p[] = $k; }
@@ -124,7 +136,7 @@ final class Api
             'ondalikli' => in_array($u['temel_birim'], Birim::ONDALIKLI, true), 'alt_birimler' => $cevrim[(int)$u['id']] ?? [],
             'barkod' => $u['barkod'] ?? null, 'gorsel' => \App\Services\UrunGorsel::adres((int)$u['id']),
         ], Db::all('SELECT u.id, u.stok_kodu, u.barkod, u.ad, u.temel_birim, u.kdv_orani, u.satis_fiyati, COALESCE((SELECT SUM(h.miktar) FROM stok_hareketleri h WHERE h.urun_id = u.id),0) AS stok FROM urunler u WHERE u.aktif = 1 AND u.satis_fiyati IS NOT NULL ORDER BY u.stok_kodu'));
-        self::cikti(['sunucu_zamani' => date('c'), 'musteriler' => $musteriler, 'urunler' => $urunler]);
+        self::cikti(['sunucu_zamani' => date('c'), 'musteriler' => Roles::can($kul['rol'], 'cari.goruntule') ? $musteriler : [], 'urunler' => $urunler]);
     }
 
     /** Patron için günün özeti (mobil "Panel" sekmesi). Yalnızca raporları görme yetkisi olan roller. */
@@ -270,9 +282,73 @@ final class Api
         self::cikti(['tamam' => true, 'belge_no' => $r['belge_no'], 'mahsup' => Hesap::dec($r['mahsup']), 'avans' => Hesap::dec($r['avans']), 'bakiye' => Hesap::dec(Satis::bakiye((int)$c['id']))]);
     }
 
+    // ---------- depo: stok durumu ve stok işlemleri (mal kabul / transfer / sayım) ----------
+    private static function depolar(array $kul): void
+    {
+        if (!Roles::can($kul['rol'], 'stok.goruntule')) self::cikti(['hata' => 'Yetkiniz yok.'], 403);
+        self::cikti(['depolar' => array_map(fn($d) => ['id' => (int)$d['id'], 'kod' => $d['kod'], 'ad' => $d['ad']], Db::all('SELECT id, kod, ad FROM depolar ORDER BY id'))]);
+    }
+
+    /** Bir ürünün depo bazlı güncel stoğu. */
+    private static function stokDurumu(array $kul): void
+    {
+        if (!Roles::can($kul['rol'], 'stok.goruntule')) self::cikti(['hata' => 'Yetkiniz yok.'], 403);
+        $u = Stok::urun((int)($_GET['urun_id'] ?? 0));
+        if (!$u) self::cikti(['hata' => 'Ürün bulunamadı.'], 404);
+        $depolar = [];
+        $top = 0;
+        foreach (Db::all('SELECT id, kod, ad FROM depolar ORDER BY id') as $d) {
+            $m = Stok::seviye((int)$u['id'], (int)$d['id']);
+            $top += $m;
+            $depolar[] = ['id' => (int)$d['id'], 'kod' => $d['kod'], 'ad' => $d['ad'], 'miktar' => Birim::goster($m)];
+        }
+        self::cikti(['urun' => ['id' => (int)$u['id'], 'stok_kodu' => $u['stok_kodu'], 'ad' => $u['ad'], 'birim' => $u['temel_birim']], 'depolar' => $depolar, 'toplam' => Birim::goster($top),
+            'birimler' => array_keys(Stok::birimler($u))]);
+    }
+
+    /** Stok işlemi: kabul | transfer | sayim. Web ile aynı servisler; aynı istemci anahtarı ikinci kez gelirse kayıt çoğalmaz. */
+    private static function stokIslem(array $kul, string $tur): void
+    {
+        if (!Roles::can($kul['rol'], 'stok.duzenle')) self::cikti(['hata' => 'Stok işlemi yapma yetkiniz yok.'], 403);
+        $g = self::govde();
+        $u = Stok::urun((int)($g['urun_id'] ?? 0));
+        if (!$u) self::cikti(['hata' => 'Ürün bulunamadı.'], 404);
+        $birim = (string)($g['birim'] ?? $u['temel_birim']);
+        $miktar = trim((string)($g['miktar'] ?? ''));
+        // API sözleşmesi: miktar nokta-ondalıklı metin; web formundaki virgüllü girişle aynı çözümleyiciden geçer.
+        if (!preg_match('/^\d{1,9}([.,]\d{1,3})?$/', $miktar)) self::cikti(['hata' => 'Miktar geçersiz (örnek: 12 veya 2.5).'], 422);
+        $miktar = str_replace(',', '.', $miktar);
+        $anahtar = (string)($g['istemci_anahtar'] ?? '');
+        if (!preg_match('/^[0-9a-f]{32}$/', $anahtar)) self::cikti(['hata' => 'İstemci anahtarı geçersiz.'], 422);
+        $aciklama = mb_substr(trim((string)($g['aciklama'] ?? '')), 0, 150);
+        try {
+            $milli = Stok::miktarTemele($u, $miktar, $birim, $tur === 'sayim');
+            if ($tur === 'kabul') {
+                $depo = (int)($g['depo_id'] ?? 0);
+                $belge = mb_substr(trim((string)($g['belge_no'] ?? '')), 0, 40) ?: null;
+                \App\Services\Alis::malKabul((int)$u['id'], $depo, $milli, null, null, date('Y-m-d'), $anahtar, $belge, $kul);
+                $mesaj = 'Mal kabul kaydedildi.';
+            } elseif ($tur === 'transfer') {
+                Stok::transfer((int)$u['id'], (int)($g['kaynak_depo_id'] ?? 0), (int)($g['hedef_depo_id'] ?? 0), $milli, $anahtar, date('Y-m-d'), $aciklama, $kul);
+                $mesaj = 'Transfer kaydedildi.';
+            } else {
+                $fark = Stok::sayim((int)$u['id'], (int)($g['depo_id'] ?? 0), $milli, $anahtar, date('Y-m-d'), $aciklama, $kul);
+                $mesaj = $fark === 0 ? 'Sayım sistemdeki stokla aynı, kayıt eklenmedi.' : 'Sayım kaydedildi. Fark: ' . ($fark > 0 ? '+' : '') . Birim::goster($fark) . ' ' . $u['temel_birim'] . '.';
+            }
+        } catch (StokHatasi | IsHatasi $e) {
+            // Aynı anahtarla tekrar gelen istek (ağ kopması sonrası yeniden deneme) hata değil, "zaten kaydedildi" sayılır.
+            if (str_contains($e->getMessage(), 'zaten kaydedildi')) self::cikti(['tamam' => true, 'zaten_var' => true, 'mesaj' => 'Bu işlem zaten kaydedilmişti.']);
+            self::cikti(['hata' => $e->getMessage()], 422);
+        }
+        $toplam = 0;
+        foreach (Db::all('SELECT id FROM depolar') as $d) $toplam += Stok::seviye((int)$u['id'], (int)$d['id']);
+        self::cikti(['tamam' => true, 'mesaj' => $mesaj, 'toplam' => Birim::goster($toplam)]);
+    }
+
     // ---------- sipariş gönderimi (çevrimdışı kuyruktan) ----------
     private static function siparisGonder(array $kul): void
     {
+        if (!Roles::can($kul['rol'], 'siparis.olustur')) self::cikti(['hata' => 'Sipariş oluşturma yetkiniz yok.'], 403);
         $g = self::govde();
         $liste = $g['siparisler'] ?? null;
         if (!is_array($liste) || !$liste || !array_is_list($liste)) self::cikti(['hata' => 'siparisler listesi gerekli.'], 422);
