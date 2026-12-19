@@ -23,8 +23,10 @@
       <td class="sayi"><?= $s['satis_fiyati'] === null ? '—' : e(\App\Services\Hesap::goster(\App\Services\Hesap::kurus((string)$s['satis_fiyati']))) ?></td>
       <td class="sayi">%<?= (int)$s['kdv_orani'] ?></td>
       <td class="sayi"><?= e(\App\Services\Birim::goster($stok)) ?><?= $kritik ? ' <span class="rozet engelli">Kritik</span>' : '' ?></td>
-      <td class="islemler sarar"><?php if (can('stok.duzenle')): ?><a href="<?= e(url('/stok/kabul?urun=' . (int)$s['id'])) ?>">Mal kabul</a><?php endif; ?>
-        <?php if ($yonet): ?><a href="<?= e(url('/urunler/duzenle?id=' . (int)$s['id'])) ?>">Kart</a><?php endif; ?></td></tr>
+      <td class="islemler sarar"><a href="<?= e(url('/stok/hareket?urun=' . (int)$s['id'])) ?>">Hareketler</a>
+        <?php if (can('stok.duzenle')): ?><a href="<?= e(url('/stok/kabul?urun=' . (int)$s['id'])) ?>">Mal kabul</a><?php endif; ?>
+        <?php if ($yonet): ?><a href="<?= e(url('/urunler/etiket?id=' . (int)$s['id'])) ?>">Barkod etiketi</a>
+        <a href="<?= e(url('/urunler/duzenle?id=' . (int)$s['id'])) ?>">Kart</a><?php endif; ?></td></tr>
   <?php endforeach; ?></tbody>
 </table></div>
 <?php if ($sayfa_sayisi > 1):

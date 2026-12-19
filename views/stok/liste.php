@@ -46,7 +46,8 @@
           <a href="<?= e(url('/stok/transfer?urun=' . (int)$s['id'])) ?>">Transfer</a>
           <a href="<?= e(url('/stok/sayim?urun=' . (int)$s['id'])) ?>">Sayım</a>
         <?php endif; ?>
-        <?php if (can('urun.yonet')): ?><a href="<?= e(url('/urunler/duzenle?id=' . (int)$s['id'])) ?>">Kart</a><?php endif; ?>
+        <?php if (can('urun.yonet')): ?><a href="<?= e(url('/urunler/etiket?id=' . (int)$s['id'])) ?>">Barkod etiketi</a>
+        <a href="<?= e(url('/urunler/duzenle?id=' . (int)$s['id'])) ?>">Kart</a><?php endif; ?>
       </td>
     </tr>
   <?php endforeach; ?>

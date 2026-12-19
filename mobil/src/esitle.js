@@ -1,8 +1,9 @@
 // Kuyruğu sunucuya gönderir. Aynı anda ikinci çalıştırma engellenir (kilit). Yanıt gelmezse hiçbir şey kaybolmaz:
 // girdiler kuyrukta kalır ve AYNI anahtarla tekrar denenir; sunucu çift kayıt oluşturmaz.
-import { siparisGonder, ApiHatasi } from './api';
-import { kuyrukOku, kuyrukYaz } from './depo';
+import { siparisGonder, stokIslem, ApiHatasi } from './api';
+import { kuyrukOku, kuyrukYaz, stokKuyrukOku, stokKuyrukYaz } from './depo';
 import { govdeHazirla, sonuclariUygula, gecicihata, beklenenler } from './queue';
+import { isle as stokIsle, beklenenler as stokBeklenenler } from './stokkuyruk';
 
 let calisiyor = false;
 
@@ -33,4 +34,17 @@ export async function kuyruguGonder(oturum) {
     }
     return { gonderilen, hatali };
   } finally { calisiyor = false; }
+}
+
+let stokCalisiyor = false;
+/** Çevrimdışı kalan stok işlemlerini (mal kabul / sayım / transfer) sırayla gönderir. */
+export async function stokKuyruguGonder(oturum) {
+  if (stokCalisiyor) return { atlandi: true };
+  stokCalisiyor = true;
+  try {
+    const kuyruk = await stokKuyrukOku();
+    if (stokBeklenenler(kuyruk).length === 0) return { gonderilen: 0, hatali: 0 };
+    const r = await stokIsle(kuyruk, (tur, govde) => stokIslem(oturum.sunucu, oturum.token, tur, govde), stokKuyrukYaz);
+    return { gonderilen: r.gonderilen, hatali: r.hatali, cevrimdisi: !!r.cevrimdisi, oturumGecersiz: !!r.oturumGecersiz };
+  } finally { stokCalisiyor = false; }
 }

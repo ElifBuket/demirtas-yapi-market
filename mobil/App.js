@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityIndicator, Alert, Animated, Easing, FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { StatusBar } from 'expo-status-bar';
 import NetInfo from '@react-native-community/netinfo';
@@ -8,7 +8,8 @@ import * as Crypto from 'expo-crypto';
 import * as Api from './src/api';
 import * as Depo from './src/depo';
 import * as Q from './src/queue';
-import { kuyruguGonder } from './src/esitle';
+import { kuyruguGonder, stokKuyruguGonder } from './src/esitle';
+import * as SK from './src/stokkuyruk';
 import { aramaAdresi, whatsappAdresi } from './src/telefon';
 import { barkodlaBul, urunAra, gorselAdresi } from './src/urunbul';
 import { ISLEMLER, govdeKur } from './src/stokislem';
@@ -108,23 +109,36 @@ function Giris({ onGiris }) {
           <TextInput style={s.gGirdi} value={sunucu} onChangeText={setSunucu} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
           <Pressable onPress={() => setSunucu(CANLI)}><Text style={s.gGosterYazi}>Canlı adrese döndür</Text></Pressable>
         </View>)}
-      <Text style={s.gSurum}>Sürüm 1.3</Text>
+      <Text style={s.gSurum}>Sürüm 1.4</Text>
     </ScrollView></KeyboardAvoidingView></View>
   );
 }
 
 function Sayfa({ acik, baslik, kapat, children }) {
-  const [klavye, setKlavye] = useState(0);
+  // Klavye açılınca alttan açılan pencerenin klavyenin arkasında kalmaması: iOS'ta klavye yüksekliği kadar yukarı kaydırılır.
+  // Android'de bazı cihazlar pencereyi kendisi küçültür, bazıları (tam ekran/edge-to-edge) küçültmez; bu yüzden çakışma ÖLÇÜLÜR
+  // ve yalnızca gerçekten çakışan kadar yukarı kaydırılır (küçülten cihazlarda çift kayma olmaz).
+  const [ek, setEk] = useState(0);
+  const kartRef = useRef(null);
+  const { height: ekranH } = useWindowDimensions();
   useEffect(() => {
-    if (Platform.OS !== 'ios') return undefined; // Android pencereyi kendisi küçültür
-    const a = Keyboard.addListener('keyboardWillShow', (e) => setKlavye(e.endCoordinates.height));
-    const b = Keyboard.addListener('keyboardWillHide', () => setKlavye(0));
+    const ios = Platform.OS === 'ios';
+    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      const h = (e.endCoordinates && e.endCoordinates.height) || 300;
+      if (ios) { setEk(h); return; }
+      const klavyeUst = (e.endCoordinates && e.endCoordinates.screenY) || (ekranH - h);
+      setTimeout(() => {
+        if (!kartRef.current) { setEk(h); return; }
+        kartRef.current.measureInWindow((x, y, w, yuk) => setEk(Math.max(0, Math.round(y + yuk - klavyeUst))));
+      }, 120);
+    });
+    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setEk(0));
     return () => { a.remove(); b.remove(); };
-  }, []);
+  }, [ekranH]);
   return (
     <Modal visible={acik} animationType="slide" transparent onRequestClose={kapat}>
       <Pressable style={t.perde} onPress={kapat} />
-      <View style={[t.sayfaKart, klavye > 0 && { marginBottom: klavye, maxHeight: '92%' }]}>
+      <View ref={kartRef} collapsable={false} style={[t.sayfaKart, ek > 0 && { marginBottom: ek, maxHeight: Math.max(240, ekranH - ek - 40) }]}>
         <View style={t.tutamac} />
         <View style={t.sayfaUst}><Text style={t.sayfaBaslik}>{baslik}</Text><Pressable onPress={kapat} style={t.kapat}><Text style={t.kapatYazi}>✕</Text></Pressable></View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>{children}</ScrollView>
@@ -453,8 +467,34 @@ function MusterilerEkrani({ onbellek, musteriAc, yenile, yenileniyor }) {
   );
 }
 
-// ---------- Depo: mal kabul / sayım / transfer (çevrimiçi; kayıt anında sunucuya yazılır) ----------
-function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile }) {
+// ---------- Depo: mal kabul / sayım / transfer (internet yoksa cihazda bekler, gelince sırayla gönderilir) ----------
+function StokKuyrukKarti({ kuyruk, gonder, gonderiyor, hataYeniden, hataSil, temizle }) {
+  const RENK = { bekliyor: [C.turuncu, '#ffedd5', 'Bekliyor'], gonderildi: [C.yesil, '#dcfce7', 'Gönderildi'], hata: [C.kirmizi, '#fee2e2', 'Reddedildi'] };
+  const TUR = { kabul: 'Mal kabul', sayim: 'Sayım', transfer: 'Transfer' };
+  if (!kuyruk.length) return null;
+  const bekleyen = SK.beklenenler(kuyruk).length;
+  return (
+    <View style={{ marginBottom: 10 }}>
+      <Text style={t.bolumBaslik}>İşlem kuyruğu{bekleyen ? ` (${bekleyen} bekliyor)` : ''}</Text>
+      {[...kuyruk].reverse().slice(0, 12).map((g) => { const [fg, bg, ad] = RENK[g.durum] || RENK.bekliyor; return (
+        <View key={g.istemci_anahtar} style={t.kuyrukKart}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={[t.musteriAd, { flex: 1 }]} numberOfLines={1}>{TUR[g.tur]} · {g.urun_ad}</Text>
+            <View style={[t.chip, { backgroundColor: bg }]}><Text style={[t.chipYazi, { color: fg }]}>{ad}</Text></View>
+          </View>
+          <Text style={t.soluk}>{g.govde.miktar} {g.birim} · {g.ozet}{g.deneme ? ` · ${g.deneme} deneme` : ''}</Text>
+          {!!g.mesaj && g.durum !== 'bekliyor' && <Text style={g.durum === 'hata' ? t.uyariNot : t.soluk}>{g.mesaj}</Text>}
+          {g.durum === 'hata' && (<View style={{ flexDirection: 'row', gap: 18 }}><Pressable onPress={() => hataYeniden(g.istemci_anahtar)}><Text style={t.baglanti2}>Yeniden dene</Text></Pressable><Pressable onPress={() => hataSil(g.istemci_anahtar)}><Text style={[t.baglanti2, { color: C.kirmizi }]}>Vazgeç ve sil</Text></Pressable></View>)}
+        </View>); })}
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 22 }}>
+        {bekleyen > 0 && <Pressable onPress={gonder} disabled={gonderiyor}><Text style={t.baglanti2}>{gonderiyor ? 'Gönderiliyor…' : 'Şimdi gönder'}</Text></Pressable>}
+        {kuyruk.some((g) => g.durum === 'gonderildi') && <Pressable onPress={temizle}><Text style={t.baglanti2}>Gönderilenleri temizle</Text></Pressable>}
+      </View>
+    </View>
+  );
+}
+
+function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile, stokKuyruk, stokEkle, stokGonder, gonderiyor: kuyrukGonderiyor, stokHataYeniden, stokHataSil, stokTemizle }) {
   const [ara, setAra] = useState(''); const [kamera, setKamera] = useState(false);
   const [urun, setUrun] = useState(null); const [durum, setDurum] = useState(null); const [yukleniyor, setYukleniyor] = useState(false);
   const [tur, setTur] = useState('kabul'); const [depo, setDepo] = useState(null); const [hedef, setHedef] = useState(null);
@@ -467,8 +507,17 @@ function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile }) {
   async function yeniAnahtar() { anahtar.current = Q.yeniAnahtar(await Crypto.getRandomBytesAsync(16)); }
   async function durumYukle(u) {
     setYukleniyor(true); setHata('');
-    try { const d = await Api.stokDurumu(oturum.sunucu, oturum.token, u.id); setDurum(d); setDepo((x) => x || (d.depolar[0] && d.depolar[0].id) || null); setHedef((x) => x || (d.depolar[1] && d.depolar[1].id) || null); }
-    catch (e) { if (e.kod === 401) oturumGecersiz(); else setHata(e.kod === 0 ? 'Sunucuya ulaşılamadı. Stok işlemleri için internet gerekir.' : e.message); }
+    try {
+      const d = await Api.stokDurumu(oturum.sunucu, oturum.token, u.id); setDurum(d); setDepo((x) => x || (d.depolar[0] && d.depolar[0].id) || null); setHedef((x) => x || (d.depolar[1] && d.depolar[1].id) || null);
+      Depo.depoOnbellekYaz(d.depolar.map((x) => ({ id: x.id, ad: x.ad }))).catch(() => {});
+    } catch (e) {
+      if (e.kod === 401) { oturumGecersiz(); return; }
+      if (e.kod === 0) { // internet yok: son bilinen depo listesiyle çevrimdışı devam et (işlem kuyruğa alınır)
+        const dl = await Depo.depoOnbellekOku();
+        if (dl.length) { setDurum({ cevrimdisi: true, depolar: dl, toplam: null, birimler: [u.birim] }); setDepo((x) => x || dl[0].id); setHedef((x) => x || (dl[1] && dl[1].id) || null); }
+        else setHata('Sunucuya ulaşılamadı ve depo listesi henüz indirilmedi. Bir kez internetle bu ekranı açın.');
+      } else setHata(e.message);
+    }
     finally { setYukleniyor(false); }
   }
   async function sec(u) {
@@ -488,17 +537,22 @@ function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile }) {
     const r = govdeKur({ tur, urunId: urun && urun.id, depo, hedef, miktar, birim, aciklama, belgeNo, anahtar: anahtar.current });
     if (r.hata) { setHata(r.hata); return; }
     const ozet = tur === 'transfer' ? `${depoAd(depo)} → ${depoAd(hedef)}` : depoAd(depo);
-    Alert.alert(`${turAd} kaydedilsin mi?`, `${urun.ad}\n${r.govde.miktar} ${birim} · ${ozet}\n\nKayıt stok hareketine yazılır; düzeltmek için web panelinden ters kayıt gerekir.`, [
+    const cd = !!(durum && durum.cevrimdisi);
+    const sayimUyari = tur === 'sayim' && cd ? '\n\nSayım, internet gelince sunucudaki o anki stokla karşılaştırılır; arada başka hareket olduysa fark ona göre hesaplanır.' : '';
+    Alert.alert(`${turAd} ${cd ? 'kuyruğa alınsın mı?' : 'kaydedilsin mi?'}`, `${urun.ad}\n${r.govde.miktar} ${birim} · ${ozet}\n\n${cd ? 'İnternet yok: işlem cihazda bekler, bağlantı gelince otomatik gönderilir.' : 'Kayıt stok hareketine yazılır; düzeltmek için web panelinden ters kayıt gerekir.'}${sayimUyari}`, [
       { text: 'Vazgeç', style: 'cancel' },
       { text: 'Kaydet', onPress: async () => {
         setGonderiyor(true);
         try {
-          const y = await Api.stokIslem(oturum.sunucu, oturum.token, tur, r.govde);
-          Alert.alert(y.zaten_var ? 'Zaten kaydedilmişti ✓' : `${turAd} kaydedildi ✓`, `${y.mesaj || ''}${y.toplam !== undefined ? '\nToplam stok: ' + y.toplam + ' ' + urun.birim : ''}`);
-          setMiktar(''); setAciklama(''); setBelgeNo(''); await yeniAnahtar(); durumYukle(urun); yenile();
+          // Önce cihaza yazılır (kaybolmaz), sonra hemen gönderilmeye çalışılır; anahtar sabit olduğu için çift kayıt olmaz.
+          const girdi = SK.girdiOlustur({ tur, govde: r.govde, urunAd: urun.ad, ozet, birim, simdi: Date.now() });
+          const son = await stokEkle(girdi);
+          if (son.durum === 'gonderildi') Alert.alert(son.zaten_var ? 'Zaten kaydedilmişti ✓' : `${turAd} kaydedildi ✓`, `${son.mesaj || ''}${son.toplam ? '\nToplam stok: ' + son.toplam + ' ' + urun.birim : ''}`);
+          else if (son.durum === 'hata') Alert.alert('Reddedildi', (son.mesaj || 'Sunucu işlemi kabul etmedi.') + '\nAyrıntı ve yeniden deneme için ürün seçme ekranındaki işlem kuyruğuna bakın.');
+          else Alert.alert('Kuyruğa alındı ⏳', 'Sunucuya ulaşılamadı. İşlem cihazda güvende; internet gelince otomatik gönderilir. Durumu işlem kuyruğundan görebilirsiniz.');
+          setMiktar(''); setAciklama(''); setBelgeNo(''); await yeniAnahtar(); if (son.durum === 'gonderildi') durumYukle(urun); yenile();
         } catch (e) {
-          if (e.kod === 401) oturumGecersiz();
-          else Alert.alert('Kaydedilemedi', e.kod === 0 ? 'Sunucuya ulaşılamadı. İşlem kaydedilmedi; internet gelince aynı formdan tekrar deneyin (çift kayıt olmaz).' : e.message);
+          Alert.alert('Kaydedilemedi', e.message || 'Beklenmeyen hata.');
         } finally { setGonderiyor(false); }
       } },
     ]);
@@ -509,6 +563,7 @@ function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile }) {
       <View style={t.sayfa}>
         <BarkodOkuyucu acik={kamera} kapat={() => setKamera(false)} okundu={okundu} />
         <Text style={[t.soluk, { marginBottom: 8 }]}>Mal kabul, sayım veya transfer için ürünü seçin ya da barkodunu okutun.</Text>
+        <StokKuyrukKarti kuyruk={stokKuyruk} gonder={stokGonder} gonderiyor={kuyrukGonderiyor} hataYeniden={stokHataYeniden} hataSil={stokHataSil} temizle={stokTemizle} />
         <View style={t.araSatir}>
           <View style={[t.aramaKutu, { flex: 1, marginBottom: 0 }]}><Text style={t.aramaIkon}>🔍</Text><TextInput style={t.aramaGirdi} value={ara} onChangeText={setAra} placeholder="Ürün adı, kod veya barkod" placeholderTextColor="#94a3b8" /></View>
           <Pressable style={t.okut} onPress={() => setKamera(true)}><Text style={t.okutIkon}>▥</Text><Text style={t.okutYazi}>Okut</Text></Pressable>
@@ -533,11 +588,12 @@ function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile }) {
       </View>
       {yukleniyor && !durum && <ActivityIndicator style={{ marginTop: 10 }} />}
       {durum && (<>
+        {durum.cevrimdisi ? (<View style={[t.hataKutu, { backgroundColor: '#fff7e0' }]}><Text style={[t.hataYazi, { color: '#8a5a00' }]}>Çevrimdışısınız: güncel stok gösterilemiyor. İşlemi kaydedebilirsiniz; bağlantı gelince otomatik gönderilir.</Text></View>) : (<>
         <Text style={t.bolumBaslik}>Depolardaki stok</Text>
         <View style={t.bilgiIzgara}>
           {durum.depolar.map((d) => (<View key={d.id} style={t.bilgiKutu}><Text style={t.kutuBaslik}>{d.ad}</Text><Text style={t.bilgiDeger}>{d.miktar} {urun.birim}</Text></View>))}
           <View style={t.bilgiKutu}><Text style={t.kutuBaslik}>Toplam</Text><Text style={t.bilgiDeger}>{durum.toplam} {urun.birim}</Text></View>
-        </View>
+        </View></>)}
         <Text style={t.bolumBaslik}>İşlem</Text>
         <View style={t.chipSatir}>{ISLEMLER.map(([k, ad]) => (<Pressable key={k} onPress={() => { setTur(k); setHata(''); }} style={[t.secChip, tur === k && t.secChipAktif]}><Text style={[t.secChipYazi, tur === k && { color: '#fff' }]}>{ad}</Text></Pressable>))}</View>
         <View onLayout={(e) => { formY.current = e.nativeEvent.layout.y; }}>
@@ -555,8 +611,8 @@ function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile }) {
             : <TextInput style={t.notGirdi} value={aciklama} onChangeText={setAciklama} onFocus={formaKaydir} placeholder="Açıklama (isteğe bağlı)" placeholderTextColor="#94a3b8" maxLength={150} />}
         </View>
         {!!hata && <View style={t.hataKutu}><Text style={t.hataYazi}>{hata}</Text></View>}
-        <Pressable style={[t.anaDugme, gonderiyor && t.anaDugmeKapali]} disabled={gonderiyor} onPress={kaydet}><Text style={t.anaDugmeYazi}>{gonderiyor ? 'Kaydediliyor…' : `${turAd} kaydet`}</Text></Pressable>
-        <Text style={[t.soluk, { marginTop: 8, textAlign: 'center' }]}>Stok işlemleri internet gerektirir; aynı işlem iki kez kaydedilmez.</Text>
+        <Pressable style={[t.anaDugme, gonderiyor && t.anaDugmeKapali]} disabled={gonderiyor} onPress={kaydet}><Text style={t.anaDugmeYazi}>{gonderiyor ? 'Kaydediliyor…' : (durum.cevrimdisi ? `${turAd} kuyruğa al` : `${turAd} kaydet`)}</Text></Pressable>
+        <Text style={[t.soluk, { marginTop: 8, textAlign: 'center' }]}>İnternet yoksa işlem cihazda bekler, bağlantı gelince otomatik gönderilir; aynı işlem iki kez kaydedilmez.</Text>
       </>)}
       {!!hata && !durum && <View style={t.hataKutu}><Text style={t.hataYazi}>{hata}</Text></View>}
     </ScrollView>
@@ -793,7 +849,7 @@ function Uygulama() {
   const kenar = useSafeAreaInsets();
   const [hazir, setHazir] = useState(false); const [oturum, setOturum] = useState(null);
   const [onbellek, setOnbellek] = useState({ musteriler: [], urunler: [], zaman: null });
-  const [kuyruk, setKuyruk] = useState([]); const [sekme, setSekme] = useState(null);
+  const [kuyruk, setKuyruk] = useState([]); const [stokKuyruk, setStokKuyruk] = useState([]); const [sekme, setSekme] = useState(null);
   const [taslak, setTaslak] = useState(null); const [ilkSegment, setIlkSegment] = useState(null); const [musteriSayfa, setMusteriSayfa] = useState(null);
   const [cevrimici, setCevrimici] = useState(true); const [gonderiyor, setGonderiyor] = useState(false); const [bilgi, setBilgi] = useState('');
   const oturumRef = useRef(null); oturumRef.current = oturum;
@@ -802,7 +858,7 @@ function Uygulama() {
   const panelVar = patron || muhasebe;
   const aktifSekme = sekme || (panelVar ? 'panel' : (depocu ? 'urunler' : 'yeni'));
 
-  useEffect(() => { (async () => { setOturum(await Depo.oturumOku()); setOnbellek(await Depo.onbellekOku()); setKuyruk(await Depo.kuyrukOku()); setHazir(true); })(); }, []);
+  useEffect(() => { (async () => { setOturum(await Depo.oturumOku()); setOnbellek(await Depo.onbellekOku()); setKuyruk(await Depo.kuyrukOku()); setStokKuyruk(await Depo.stokKuyrukOku()); setHazir(true); })(); }, []);
 
   const oturumuKapat = useCallback(async (mesaj) => { await Depo.oturumSil(); setOturum(null); if (mesaj) Alert.alert('Oturum', mesaj); }, []);
 
@@ -814,8 +870,10 @@ function Uygulama() {
     try {
       const r = await kuyruguGonder(o);
       setKuyruk(await Depo.kuyrukOku());
-      if (r.oturumGecersiz) { await oturumuKapat('Oturum süresi doldu. Bekleyen siparişler cihazda saklanıyor; yeniden giriş yapınca gönderilir.'); return; }
-      if (r.cevrimdisi) setBilgi('Sunucuya ulaşılamadı; siparişler cihazda bekliyor.');
+      const sr = await stokKuyruguGonder(o);
+      setStokKuyruk(await Depo.stokKuyrukOku());
+      if (r.oturumGecersiz || sr.oturumGecersiz) { await oturumuKapat('Oturum süresi doldu. Bekleyen siparişler cihazda saklanıyor; yeniden giriş yapınca gönderilir.'); return; }
+      if (r.cevrimdisi || sr.cevrimdisi) setBilgi('Sunucuya ulaşılamadı; bekleyen işlemler cihazda saklanıyor.');
       else {
         try { const y = await Api.senkron(o.sunucu, o.token); const yeni = { musteriler: y.musteriler, urunler: y.urunler, zaman: y.sunucu_zamani }; setOnbellek(yeni); await Depo.onbellekYaz(yeni); setBilgi(''); }
         catch (e) { if (e.kod === 401) await oturumuKapat('Oturum geçersiz.'); }
@@ -834,13 +892,18 @@ function Uygulama() {
     const yeni = [...(await Depo.kuyrukOku()), g]; await Depo.kuyrukYaz(yeni); setKuyruk(yeni); await esitle();
   }, [esitle]);
   const guncelle = async (yeni) => { await Depo.kuyrukYaz(yeni); setKuyruk(yeni); };
+  const stokEkle = useCallback(async (g) => {
+    const yeni = [...(await Depo.stokKuyrukOku()), g]; await Depo.stokKuyrukYaz(yeni); setStokKuyruk(yeni); await esitle();
+    return (await Depo.stokKuyrukOku()).find((x) => x.istemci_anahtar === g.istemci_anahtar) || g;
+  }, [esitle]);
+  const stokGuncelle = async (yeni) => { await Depo.stokKuyrukYaz(yeni); setStokKuyruk(yeni); };
 
   if (!hazir) return <View style={s.merkez}><ActivityIndicator /></View>;
-  const bekleyen = Q.beklenenler(kuyruk).length;
+  const bekleyen = Q.beklenenler(kuyruk).length; const stokBekleyen = SK.beklenenler(stokKuyruk).length;
   if (!oturum) return (<View style={s.girisKok}><StatusBar style="light" /><Giris onGiris={async (o) => { await Depo.oturumYaz(o); setOturum(o); }} /></View>);
   const ad = (oturum.kullanici.ad_soyad || '').split(' ')[0];
   const tarihYazi = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const cikis = () => Alert.alert('Çıkış', bekleyen ? `${bekleyen} gönderilmemiş sipariş cihazda kalır.` : 'Çıkış yapılsın mı?', [{ text: 'Vazgeç' }, { text: 'Çıkış', onPress: async () => { try { await Api.cikis(oturum.sunucu, oturum.token); } catch (e) { /* çevrimdışıysa yerel çıkış */ } await oturumuKapat(); } }]);
+  const cikis = () => Alert.alert('Çıkış', (bekleyen + stokBekleyen) ? `${bekleyen + stokBekleyen} gönderilmemiş işlem cihazda kalır.` : 'Çıkış yapılsın mı?', [{ text: 'Vazgeç' }, { text: 'Çıkış', onPress: async () => { try { await Api.cikis(oturum.sunucu, oturum.token); } catch (e) { /* çevrimdışıysa yerel çıkış */ } await oturumuKapat(); } }]);
   // Rol bazlı sekmeler (sunucu her işlemde yetkiyi yeniden denetler): patron/satışçı sipariş, muhasebe tahsilat, depo stok işlemi.
   const SEKMELER = depocu ? [['urunler', '📦', 'Ürünler'], ['stok', '🏷️', 'Stok işlemi']]
     : muhasebe ? [['panel', '🏠', 'Panel'], ['musteriler', '👥', 'Müşteriler'], ['urunler', '📦', 'Ürünler']]
@@ -868,7 +931,7 @@ function Uygulama() {
       <View style={{ flex: 1 }}>
         {aktifSekme === 'panel' && panelVar ? <PanelEkrani oturum={oturum} oturumGecersiz={gecersiz} patron={patron} onayaGit={patron ? () => { setIlkSegment('onay'); setSekme('siparisler'); } : null} musteriAc={setMusteriSayfa} />
           : aktifSekme === 'musteriler' && muhasebe ? <MusterilerEkrani onbellek={onbellek} musteriAc={setMusteriSayfa} yenile={esitle} yenileniyor={gonderiyor} />
-          : aktifSekme === 'stok' && depocu ? <StokIslemEkrani onbellek={onbellek} oturum={oturum} oturumGecersiz={gecersiz} yenile={esitle} />
+          : aktifSekme === 'stok' && depocu ? <StokIslemEkrani onbellek={onbellek} oturum={oturum} oturumGecersiz={gecersiz} yenile={esitle} stokKuyruk={stokKuyruk} stokEkle={stokEkle} stokGonder={esitle} gonderiyor={gonderiyor} stokHataYeniden={(a) => stokGuncelle(SK.hatayiYenidenKuyrugaAl(stokKuyruk, a)).then(esitle)} stokHataSil={(a) => stokGuncelle(SK.hatayiSil(stokKuyruk, a))} stokTemizle={() => stokGuncelle(SK.temizle(stokKuyruk))} />
           : aktifSekme === 'urunler'
           ? <UrunlerEkrani onbellek={onbellek} sunucu={oturum.sunucu} yenile={esitle} yenileniyor={gonderiyor} />
           : aktifSekme === 'yeni'
@@ -882,7 +945,7 @@ function Uygulama() {
         <View style={t.tabBar}>
           {SEKMELER.map(([k, ikon, ad2]) => (
             <Pressable key={k} style={[t.tab, aktifSekme === k && t.tabAktif]} onPress={() => { setIlkSegment(null); setSekme(k); }}>
-              <View><Text style={t.tabIkon}>{ikon}</Text>{k === 'siparisler' && bekleyen > 0 && <View style={t.rozet}><Text style={t.rozetYazi}>{bekleyen}</Text></View>}</View>
+              <View><Text style={t.tabIkon}>{ikon}</Text>{((k === 'siparisler' && bekleyen > 0) || (k === 'stok' && stokBekleyen > 0)) && <View style={t.rozet}><Text style={t.rozetYazi}>{k === 'stok' ? stokBekleyen : bekleyen}</Text></View>}</View>
               <Text style={[t.tabYazi, aktifSekme === k && t.tabYaziAktif]}>{ad2}</Text>
             </Pressable>))}
           <Pressable style={t.tab} onPress={cikis}><Text style={t.tabIkon}>🚪</Text><Text style={t.tabYazi}>Çıkış</Text></Pressable>
