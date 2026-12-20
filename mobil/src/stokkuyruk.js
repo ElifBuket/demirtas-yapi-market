@@ -15,6 +15,10 @@ export const temizle = (kuyruk) => kuyruk.filter((g) => g.durum !== 'gonderildi'
 export const hatayiYenidenKuyrugaAl = (kuyruk, anahtar) =>
   kuyruk.map((g) => (g.istemci_anahtar === anahtar && g.durum === 'hata' ? { ...g, durum: 'bekliyor', mesaj: null } : g));
 export const hatayiSil = (kuyruk, anahtar) => kuyruk.filter((g) => !(g.istemci_anahtar === anahtar && g.durum === 'hata'));
+/** Kullanıcı onayıyla tek bir girdiyi (durumu ne olursa olsun) kuyruktan çıkarır; bekleyen bir işlem de böylece tıkanmayı çözer. */
+export const kaldir = (kuyruk, anahtar) => kuyruk.filter((g) => g.istemci_anahtar !== anahtar);
+/** Kullanıcı onayıyla tüm kuyruğu boşaltır. */
+export const hepsiniSil = () => [];
 
 /** Sunucu "bu istek asla kabul edilmez" diyorsa kalıcı (4xx; 401/408/429 hariç). Ağ yok / sunucu hatası geçicidir. */
 export function kaliciHataMi(kod) { return kod >= 400 && kod < 500 && kod !== 401 && kod !== 408 && kod !== 429; }

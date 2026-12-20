@@ -2,7 +2,7 @@
   "expo": {
     "name": "Demirtaş Satış",
     "slug": "demirtas-satis",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
@@ -12,7 +12,7 @@
         "android.permission.RECORD_AUDIO"
       ],
       "package": "com.voqa.demirtas.satis",
-      "versionCode": 5,
+      "versionCode": 6,
       "usesCleartextTraffic": true
     },
     "plugins": [

@@ -12,7 +12,7 @@ Bu sayfa kısa özettir. Mimari kararlar, varsayımlar, API uçları, mobil sür
 | Canlı sistem | https://demirtasyapi.rf.gd |
 | Tanıtım sayfası | https://demirtasyapi.rf.gd/tanitim/ |
 | Kaynak kod | https://github.com/ElifBuket/demirtas-yapi-market |
-| Android uygulaması (APK, sürüm 1.4) | https://expo.dev/accounts/elfbkt_1/projects/demirtas-satis/builds/be6f02b0-6306-47f4-a1b5-491c7f263b77 |
+| Android uygulaması (APK, sürüm 1.4.1) | https://expo.dev/accounts/elfbkt_1/projects/demirtas-satis/builds/b7e50786-56dc-474f-ae13-d24a8b01ed32 |
 
 Dört rol için deneme kullanıcıları (patron, muhasebe, depo, satışçı) ve parolaları teslim e-postasındadır; güvenlik nedeniyle bu dosyaya yazılmadı.
 

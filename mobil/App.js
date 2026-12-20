@@ -109,7 +109,7 @@ function Giris({ onGiris }) {
           <TextInput style={s.gGirdi} value={sunucu} onChangeText={setSunucu} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
           <Pressable onPress={() => setSunucu(CANLI)}><Text style={s.gGosterYazi}>Canlı adrese döndür</Text></Pressable>
         </View>)}
-      <Text style={s.gSurum}>Sürüm 1.4</Text>
+      <Text style={s.gSurum}>Sürüm 1.4.1</Text>
     </ScrollView></KeyboardAvoidingView></View>
   );
 }
@@ -468,33 +468,50 @@ function MusterilerEkrani({ onbellek, musteriAc, yenile, yenileniyor }) {
 }
 
 // ---------- Depo: mal kabul / sayım / transfer (internet yoksa cihazda bekler, gelince sırayla gönderilir) ----------
-function StokKuyrukKarti({ kuyruk, gonder, gonderiyor, hataYeniden, hataSil, temizle }) {
+function StokKuyrukKarti({ kuyruk, gonder, gonderiyor, hataYeniden, hataSil, temizle, kaldir, hepsiniSil }) {
   const RENK = { bekliyor: [C.turuncu, '#ffedd5', 'Bekliyor'], gonderildi: [C.yesil, '#dcfce7', 'Gönderildi'], hata: [C.kirmizi, '#fee2e2', 'Reddedildi'] };
   const TUR = { kabul: 'Mal kabul', sayim: 'Sayım', transfer: 'Transfer' };
+  const [acik, setAcik] = useState(false);
   if (!kuyruk.length) return null;
   const bekleyen = SK.beklenenler(kuyruk).length;
+  const hatali = kuyruk.filter((g) => g.durum === 'hata').length;
+  const birSil = (g) => Alert.alert('İşlemi sil', `${TUR[g.tur]} · ${g.urun_ad} işlemi kuyruktan silinsin mi? Sunucuya gönderilmediyse stok değişmez.`, [
+    { text: 'Vazgeç', style: 'cancel' }, { text: 'Sil', style: 'destructive', onPress: () => kaldir(g.istemci_anahtar) }]);
+  const tumunuSil = () => Alert.alert('Kuyruğu boşalt', `Kuyruktaki ${kuyruk.length} işlem silinsin mi? Henüz gönderilmemiş (${bekleyen}) işlemler sunucuya hiç gitmeyecek.`, [
+    { text: 'Vazgeç', style: 'cancel' }, { text: 'Hepsini sil', style: 'destructive', onPress: () => hepsiniSil() }]);
   return (
     <View style={{ marginBottom: 10 }}>
-      <Text style={t.bolumBaslik}>İşlem kuyruğu{bekleyen ? ` (${bekleyen} bekliyor)` : ''}</Text>
-      {[...kuyruk].reverse().slice(0, 12).map((g) => { const [fg, bg, ad] = RENK[g.durum] || RENK.bekliyor; return (
-        <View key={g.istemci_anahtar} style={t.kuyrukKart}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={[t.musteriAd, { flex: 1 }]} numberOfLines={1}>{TUR[g.tur]} · {g.urun_ad}</Text>
-            <View style={[t.chip, { backgroundColor: bg }]}><Text style={[t.chipYazi, { color: fg }]}>{ad}</Text></View>
-          </View>
-          <Text style={t.soluk}>{g.govde.miktar} {g.birim} · {g.ozet}{g.deneme ? ` · ${g.deneme} deneme` : ''}</Text>
-          {!!g.mesaj && g.durum !== 'bekliyor' && <Text style={g.durum === 'hata' ? t.uyariNot : t.soluk}>{g.mesaj}</Text>}
-          {g.durum === 'hata' && (<View style={{ flexDirection: 'row', gap: 18 }}><Pressable onPress={() => hataYeniden(g.istemci_anahtar)}><Text style={t.baglanti2}>Yeniden dene</Text></Pressable><Pressable onPress={() => hataSil(g.istemci_anahtar)}><Text style={[t.baglanti2, { color: C.kirmizi }]}>Vazgeç ve sil</Text></Pressable></View>)}
-        </View>); })}
-      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 22 }}>
-        {bekleyen > 0 && <Pressable onPress={gonder} disabled={gonderiyor}><Text style={t.baglanti2}>{gonderiyor ? 'Gönderiliyor…' : 'Şimdi gönder'}</Text></Pressable>}
-        {kuyruk.some((g) => g.durum === 'gonderildi') && <Pressable onPress={temizle}><Text style={t.baglanti2}>Gönderilenleri temizle</Text></Pressable>}
-      </View>
+      <Pressable onPress={() => setAcik((x) => !x)} accessibilityRole="button" accessibilityState={{ expanded: acik }} style={({ pressed }) => [t.kuyrukKart, { flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.7 }]}>
+        <Text style={[t.musteriAd, { flex: 1 }]}>İşlem kuyruğu ({kuyruk.length})</Text>
+        {bekleyen > 0 && <View style={[t.chip, { backgroundColor: '#ffedd5' }]}><Text style={[t.chipYazi, { color: C.turuncu }]}>{bekleyen} bekliyor</Text></View>}
+        {hatali > 0 && <View style={[t.chip, { backgroundColor: '#fee2e2' }]}><Text style={[t.chipYazi, { color: C.kirmizi }]}>{hatali} hata</Text></View>}
+        <Text style={{ fontSize: 16, color: C.mavi, fontWeight: '800' }}>{acik ? '▴' : '▾'}</Text>
+      </Pressable>
+      {acik && (<>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 22, marginBottom: 6 }}>
+          {bekleyen > 0 && <Pressable onPress={gonder} disabled={gonderiyor}><Text style={t.baglanti2}>{gonderiyor ? 'Gönderiliyor…' : 'Şimdi gönder'}</Text></Pressable>}
+          {kuyruk.some((g) => g.durum === 'gonderildi') && <Pressable onPress={temizle}><Text style={t.baglanti2}>Gönderilenleri temizle</Text></Pressable>}
+          <Pressable onPress={tumunuSil}><Text style={[t.baglanti2, { color: C.kirmizi }]}>Hepsini sil</Text></Pressable>
+        </View>
+        <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {[...kuyruk].reverse().map((g) => { const [fg, bg, ad] = RENK[g.durum] || RENK.bekliyor; return (
+            <View key={g.istemci_anahtar} style={t.kuyrukKart}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={[t.musteriAd, { flex: 1 }]} numberOfLines={1}>{TUR[g.tur]} · {g.urun_ad}</Text>
+                <View style={[t.chip, { backgroundColor: bg }]}><Text style={[t.chipYazi, { color: fg }]}>{ad}</Text></View>
+              </View>
+              <Text style={t.soluk}>{g.govde.miktar} {g.birim} · {g.ozet}{g.deneme ? ` · ${g.deneme} deneme` : ''}</Text>
+              {!!g.mesaj && g.durum !== 'bekliyor' && <Text style={g.durum === 'hata' ? t.uyariNot : t.soluk}>{g.mesaj}</Text>}
+              {g.durum === 'hata' && (<View style={{ flexDirection: 'row', gap: 18 }}><Pressable onPress={() => hataYeniden(g.istemci_anahtar)}><Text style={t.baglanti2}>Yeniden dene</Text></Pressable><Pressable onPress={() => hataSil(g.istemci_anahtar)}><Text style={[t.baglanti2, { color: C.kirmizi }]}>Vazgeç ve sil</Text></Pressable></View>)}
+              {g.durum === 'bekliyor' && <Pressable onPress={() => birSil(g)}><Text style={[t.baglanti2, { color: C.kirmizi }]}>Bu işlemi sil</Text></Pressable>}
+            </View>); })}
+        </ScrollView>
+      </>)}
     </View>
   );
 }
 
-function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile, stokKuyruk, stokEkle, stokGonder, gonderiyor: kuyrukGonderiyor, stokHataYeniden, stokHataSil, stokTemizle }) {
+function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile, stokKuyruk, stokEkle, stokGonder, gonderiyor: kuyrukGonderiyor, stokHataYeniden, stokHataSil, stokTemizle, stokKaldir, stokHepsiniSil }) {
   const [ara, setAra] = useState(''); const [kamera, setKamera] = useState(false);
   const [urun, setUrun] = useState(null); const [durum, setDurum] = useState(null); const [yukleniyor, setYukleniyor] = useState(false);
   const [tur, setTur] = useState('kabul'); const [depo, setDepo] = useState(null); const [hedef, setHedef] = useState(null);
@@ -563,7 +580,7 @@ function StokIslemEkrani({ onbellek, oturum, oturumGecersiz, yenile, stokKuyruk,
       <View style={t.sayfa}>
         <BarkodOkuyucu acik={kamera} kapat={() => setKamera(false)} okundu={okundu} />
         <Text style={[t.soluk, { marginBottom: 8 }]}>Mal kabul, sayım veya transfer için ürünü seçin ya da barkodunu okutun.</Text>
-        <StokKuyrukKarti kuyruk={stokKuyruk} gonder={stokGonder} gonderiyor={kuyrukGonderiyor} hataYeniden={stokHataYeniden} hataSil={stokHataSil} temizle={stokTemizle} />
+        <StokKuyrukKarti kuyruk={stokKuyruk} gonder={stokGonder} gonderiyor={kuyrukGonderiyor} hataYeniden={stokHataYeniden} hataSil={stokHataSil} temizle={stokTemizle} kaldir={stokKaldir} hepsiniSil={stokHepsiniSil} />
         <View style={t.araSatir}>
           <View style={[t.aramaKutu, { flex: 1, marginBottom: 0 }]}><Text style={t.aramaIkon}>🔍</Text><TextInput style={t.aramaGirdi} value={ara} onChangeText={setAra} placeholder="Ürün adı, kod veya barkod" placeholderTextColor="#94a3b8" /></View>
           <Pressable style={t.okut} onPress={() => setKamera(true)}><Text style={t.okutIkon}>▥</Text><Text style={t.okutYazi}>Okut</Text></Pressable>
@@ -931,7 +948,7 @@ function Uygulama() {
       <View style={{ flex: 1 }}>
         {aktifSekme === 'panel' && panelVar ? <PanelEkrani oturum={oturum} oturumGecersiz={gecersiz} patron={patron} onayaGit={patron ? () => { setIlkSegment('onay'); setSekme('siparisler'); } : null} musteriAc={setMusteriSayfa} />
           : aktifSekme === 'musteriler' && muhasebe ? <MusterilerEkrani onbellek={onbellek} musteriAc={setMusteriSayfa} yenile={esitle} yenileniyor={gonderiyor} />
-          : aktifSekme === 'stok' && depocu ? <StokIslemEkrani onbellek={onbellek} oturum={oturum} oturumGecersiz={gecersiz} yenile={esitle} stokKuyruk={stokKuyruk} stokEkle={stokEkle} stokGonder={esitle} gonderiyor={gonderiyor} stokHataYeniden={(a) => stokGuncelle(SK.hatayiYenidenKuyrugaAl(stokKuyruk, a)).then(esitle)} stokHataSil={(a) => stokGuncelle(SK.hatayiSil(stokKuyruk, a))} stokTemizle={() => stokGuncelle(SK.temizle(stokKuyruk))} />
+          : aktifSekme === 'stok' && depocu ? <StokIslemEkrani onbellek={onbellek} oturum={oturum} oturumGecersiz={gecersiz} yenile={esitle} stokKuyruk={stokKuyruk} stokEkle={stokEkle} stokGonder={esitle} gonderiyor={gonderiyor} stokHataYeniden={(a) => stokGuncelle(SK.hatayiYenidenKuyrugaAl(stokKuyruk, a)).then(esitle)} stokHataSil={(a) => stokGuncelle(SK.hatayiSil(stokKuyruk, a))} stokTemizle={() => stokGuncelle(SK.temizle(stokKuyruk))} stokKaldir={(a) => stokGuncelle(SK.kaldir(stokKuyruk, a))} stokHepsiniSil={() => stokGuncelle(SK.hepsiniSil())} />
           : aktifSekme === 'urunler'
           ? <UrunlerEkrani onbellek={onbellek} sunucu={oturum.sunucu} yenile={esitle} yenileniyor={gonderiyor} />
           : aktifSekme === 'yeni'

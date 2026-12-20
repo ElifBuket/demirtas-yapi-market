@@ -60,3 +60,25 @@ test('giriş kuyruğu girdisini değiştirmez (saf)', async () => {
   const k = [g(1)]; await S.isle(k, async () => ({}), async () => {});
   assert.equal(k[0].durum, 'bekliyor');
 });
+
+test('bekleyen işlem kullanıcı onayıyla tek tek kaldırılabilir (tıkanma çözülür); diğerleri kalır', async () => {
+  const a = g(1), b = g(2), c = g(3);
+  const k = S.kaldir([a, b, c], b.istemci_anahtar);
+  assert.deepEqual(k.map((x) => x.istemci_anahtar), [a.istemci_anahtar, c.istemci_anahtar]);
+  assert.equal(S.kaldir([a], 'yok').length, 1);
+  assert.equal(S.kaldir([a], a.istemci_anahtar).length, 0);
+});
+
+test('hepsiniSil kuyruğu boşaltır ve girdiyi değiştirmez', () => {
+  const k = [g(1), g(2)];
+  assert.deepEqual(S.hepsiniSil(k), []); assert.equal(k.length, 2);
+});
+
+test('geçici hatada tıkanan kuyruk, ilk işlem kaldırılınca sıradakiyle devam eder', async () => {
+  const a = g(1), b = g(2); let gidenler = [];
+  const r1 = await S.isle([a, b], async () => { throw hata(0); }, async () => {});
+  assert.equal(r1.cevrimdisi, true);
+  const k = S.kaldir(r1.kuyruk, a.istemci_anahtar);
+  const r2 = await S.isle(k, async (tur, govde) => { gidenler.push(govde.istemci_anahtar); return {}; }, async () => {});
+  assert.deepEqual(gidenler, [b.istemci_anahtar]); assert.equal(r2.kuyruk[0].durum, 'gonderildi');
+});
