@@ -4,6 +4,8 @@ Sivas'ta toptan yapı market ve hırdavat satan bir firma için hazırladığım
 
 PHP 8.2+ (framework yok) ve MySQL/MariaDB ile yazıldı. Web arayüzü sunucuda çizilir; mobil uygulama `mobil/` klasöründe (React Native / Expo).
 
+Bu sayfa kısa özettir. Mimari kararlar, varsayımlar, API uçları, mobil sürüm geçmişi ve test ayrıntıları için [`docs/TEKNIK_NOTLAR.md`](docs/TEKNIK_NOTLAR.md), modül modül durum için [`docs/OZELLIK_DURUMU.md`](docs/OZELLIK_DURUMU.md).
+
 ## Bağlantılar
 | | |
 |---|---|
@@ -14,6 +16,10 @@ PHP 8.2+ (framework yok) ve MySQL/MariaDB ile yazıldı. Web arayüzü sunucuda 
 
 Dört rol için deneme kullanıcıları (patron, muhasebe, depo, satışçı) ve parolaları teslim e-postasındadır; güvenlik nedeniyle bu dosyaya yazılmadı.
 
+## Bu proje nasıl geliştirildi? (yapay zekâ kullanımı)
+Bu projeyi Bilgisayar Mühendisliği'nden yeni mezun olarak ben (Elif Buket Duman) hazırladım; geliştirmeyi **Claude (Anthropic) ile birlikte**, 72 saat boyunca adım adım ilerleyerek yaptık. İşin araştırmasını, ürün ve tasarım fikirlerini ben belirledim; başka siteleri ve benzer sistemleri kendim inceledim. Kodu birlikte geliştirdik: Claude kodun büyük bölümünü yazdı, ben ne istediğimizi söyledim, çıkanları değerlendirdim, kendi bilgisayarımda, iPhone ve Android telefonlarda ve canlı sunucuda çalıştırıp denedim, bulduğum hataları ve eksikleri geri bildirdim, düzeltmeleri birlikte yaptık. Hosting kurulumu, veritabanı aktarımı, dosya yüklemeleri, GitHub ve testlerin çalıştırılması benim hesaplarımda, benim elimle yapıldı.
+
+Modüller arası bağlantıları ve otomatik testleri bu süreçte Claude ile öğrendim ve öğrenmeye devam ediyorum. Son iş kuralı değişikliğinde (onay bekleyen siparişlerin risk limitine dahil edilmesi) eksiği ben fark ettim, birlikte düzelttik, canlıda denedim.
 
 ## Neler var
 - **Cari hesaplar:** müşteri ve tedarikçi kartları, ekstre (PDF/CSV), vade yaşlandırması, risk limiti. Limit aşılırsa sipariş patron onayına düşer.
@@ -101,4 +107,4 @@ tests/          testler
 scripts/        kullanıcı ve demo veri betikleri
 docs/           ayrıntılı notlar, özellik durumu, yapay zekâ beyanı
 ```
-Ayrıntılı notlar: `docs/TEKNIK_NOTLAR.md`, `docs/OZELLIK_DURUMU.md`, `docs/PROJE_DURUMU.md`.
+Ayrıntılı notlar: `docs/TEKNIK_NOTLAR.md`, `docs/OZELLIK_DURUMU.md`.
